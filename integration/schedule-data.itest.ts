@@ -292,6 +292,65 @@ describe('schedule documents and locks on the local stack', () => {
     expect(filesAfterSave2[0]).not.toBe(filesAfterSave1[0]);
   });
 
+  it('lets the holder take back its own expired lock and save at the same revision (R1, R2, R5)', async () => {
+    const f = await makeSupabaseRepositoryFixture();
+    const metro = f.projectIds['002']!;
+    const created = await f.repository.createSchedule({
+      projectId: metro,
+      name: 'Expired Lock',
+      code: 'EXP-1',
+    });
+    const doc2 = makeSampleScheduleDocument({
+      settings: { ...makeSampleScheduleDocument().settings, statusDate: '2026-10-22T08:00' },
+    });
+    await f.repository.acquireScheduleLock(created.id);
+    expect(
+      (
+        await f.repository.saveScheduleDocument({
+          scheduleId: created.id,
+          expectedRevision: 0,
+          document: makeSampleScheduleDocument(),
+        })
+      ).dataRevision,
+    ).toBe(1);
+
+    // The tab slept past the 15-minute TTL.
+    const { error } = await admin
+      .from('schedules')
+      .update({ lock_expires_at: new Date(Date.now() - 60 * 60_000).toISOString() })
+      .eq('id', created.id);
+    if (error) throw error;
+    const expired = {
+      code: 'conflict',
+      message: 'Your edit lock expired. Download your changes or reload the schedule.',
+    };
+    await expect(f.repository.renewScheduleLock(created.id)).rejects.toMatchObject(expired);
+    await expect(
+      f.repository.saveScheduleDocument({
+        scheduleId: created.id,
+        expectedRevision: 1,
+        document: doc2,
+      }),
+    ).rejects.toMatchObject(expired);
+
+    const retaken = await f.repository.acquireScheduleLock(created.id);
+    expect(retaken.userId).toBe(f.users.current.id);
+    expect(
+      (
+        await f.repository.saveScheduleDocument({
+          scheduleId: created.id,
+          expectedRevision: 1,
+          document: doc2,
+        })
+      ).dataRevision,
+    ).toBe(2);
+    expect(await f.repository.getScheduleDocument(created.id)).toEqual({
+      document: doc2,
+      dataRevision: 2,
+    });
+    await f.repository.releaseScheduleLock(created.id);
+  });
+
   it('lets a share recipient read a materialized snapshot under Storage RLS, and forbids locking (V5, R12)', async () => {
     const f = await makeSupabaseRepositoryFixture();
     const harborSchedules = await f.repository.listSchedules(f.projectIds['003']!);

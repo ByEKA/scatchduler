@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -56,14 +57,21 @@ async function parseAndMaterializeImport(
  * - Unmaterialized blank schedule → builds in-memory blank document (rev 0)
  * - P2-era import without mapping → `'legacy_import'`
  * - P3-era import without snapshot: `'needs_editor'` for share recipients, in-memory parse for
- *   viewers (zero DB writes), auto-materialize + persist for editors/owners.
+ *   viewers (zero DB writes), auto-materialize, then open the stored snapshot, for editors/owners.
+ *
+ * `options.editing` is true while the editor is in Edit mode. A revision saved elsewhere (after
+ * this tab lost its lock) is then not loaded: the open document stays until Edit mode ends, so the
+ * page keeps the editor and its unsaved edits. That holds for a document this tab prepared too (a
+ * blank schedule first saved in another tab).
  */
 export function useScheduleDocument(
   schedule: Schedule | undefined,
   role: Role | 'share',
+  options: { editing?: boolean } = {},
 ): ScheduleDocumentState {
   const repository = useRepository();
   const queryClient = useQueryClient();
+  const editing = options.editing === true;
 
   const isMaterialized = schedule?.hasScheduleData === true;
   const isUnmaterializedBlank =
@@ -83,7 +91,9 @@ export function useScheduleDocument(
 
   const persistedQuery = useQuery({
     queryKey: queryKeys.scheduleDocument(schedule?.id, schedule?.dataRevision),
-    enabled: isMaterialized,
+    // This tab's own saves cache their revision first, so only a revision saved elsewhere waits.
+    enabled: isMaterialized && !editing,
+    placeholderData: editing ? keepPreviousData : undefined,
     queryFn: async () => {
       const result = await repository.getScheduleDocument(schedule!.id);
       if (result.document === null) {
@@ -102,6 +112,8 @@ export function useScheduleDocument(
       schedule?.statusDate,
     ] as const,
     enabled: shouldPrepare,
+    // A save elsewhere can change the status date in the key; Edit mode keeps the open document.
+    placeholderData: editing ? keepPreviousData : undefined,
     retry: false,
     staleTime: Infinity,
     queryFn: async (): Promise<{
@@ -116,17 +128,21 @@ export function useScheduleDocument(
       }
       const document = await parseAndMaterializeImport(repository, current);
       if (role === 'editor' || role === 'owner') {
-        const { dataRevision } = await repository.materializeScheduleDocument({
-          scheduleId: current.id,
-          document,
-        });
-        queryClient.setQueryData(queryKeys.scheduleDocument(current.id, dataRevision), {
-          document,
-          dataRevision,
-        });
+        await repository.materializeScheduleDocument({ scheduleId: current.id, document });
+        // R7: if another editor materialized (and maybe saved) first, the call kept their snapshot and
+        // answered its revision, so open the stored snapshot, never this tab's parse.
+        const stored = await repository.getScheduleDocument(current.id);
+        if (stored.document === null) {
+          throw new Error('Schedule snapshot could not be loaded.');
+        }
+        const loaded = { document: stored.document, dataRevision: stored.dataRevision };
+        queryClient.setQueryData(
+          queryKeys.scheduleDocument(current.id, loaded.dataRevision),
+          loaded,
+        );
         void queryClient.invalidateQueries({ queryKey: queryKeys.schedules(current.projectId) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.allProjects() });
-        return { document, dataRevision, persisted: true };
+        return { ...loaded, persisted: true };
       }
       return { document, dataRevision: 0, persisted: false };
     },
@@ -137,7 +153,19 @@ export function useScheduleDocument(
   if (isP3Import && role === 'share') return { status: 'needs_editor' };
 
   if (isMaterialized) {
-    if (persistedQuery.isPending) return { status: 'loading' };
+    if (persistedQuery.isPending) {
+      // Edit mode on a document this tab prepared (blank, rev 0) that another tab saved first:
+      // no stored revision is cached here, so keep the prepared one until Edit mode ends.
+      if (editing && prepareQuery.data !== undefined) {
+        return {
+          status: 'ready',
+          document: prepareQuery.data.document,
+          dataRevision: prepareQuery.data.dataRevision,
+          persisted: prepareQuery.data.persisted,
+        };
+      }
+      return { status: 'loading' };
+    }
     if (persistedQuery.isError) return { status: 'error', error: persistedQuery.error };
     return {
       status: 'ready',

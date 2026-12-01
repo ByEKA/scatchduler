@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataLayerProvider } from '@/data/DataLayerProvider';
 import { RepositoryError } from '@/data/errors';
+import type { SolveResult } from '@/data/schedule-types';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
+import { LOCK_HEARTBEAT_MS } from '@/hooks/useScheduleLock';
 import { createTestDataLayer, type TestDataLayer } from '@/test/fakes';
 
 function makeWrapper(dataLayer: TestDataLayer) {
@@ -20,6 +22,42 @@ function makeWrapper(dataLayer: TestDataLayer) {
     );
   };
 }
+
+async function upTwo(dataLayer: TestDataLayer) {
+  const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+  return (await dataLayer.repository.listSchedules(harbor.id)).find((s) => s.code === 'UP-02')!;
+}
+
+/** a1 → a2 (FS), 5 d each, from Monday 2026-01-05 08:00 on the 8 h Standard calendar. */
+function chainDocument(autoCalculate: boolean) {
+  return makeDocument({
+    settings: { ...makeDocument().settings, autoCalculate },
+    wbs: [{ id: 'w1', parentId: null, code: '1', name: 'Phase 1', order: 0 }],
+    activities: [
+      makeActivity({
+        id: 'a1',
+        code: 'A1010',
+        wbsId: 'w1',
+        originalDuration: 2400,
+        remainingDuration: 2400,
+      }),
+      makeActivity({
+        id: 'a2',
+        code: 'A1020',
+        wbsId: 'w1',
+        originalDuration: 2400,
+        remainingDuration: 2400,
+      }),
+    ],
+    relationships: [
+      makeRelationship({ id: 'r1', predecessorId: 'a1', successorId: 'a2', type: 'FS' }),
+    ],
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('useScheduleEditor', () => {
   it('handles dispatch, dirty/stale flags, undo/redo, and calculate without pushing undo', async () => {
@@ -215,5 +253,527 @@ describe('useScheduleEditor', () => {
     expect(saved).toBe(false);
     expect(result.current.dirty).toBe(true);
     expect(result.current.document.activities[0]?.name).toBe('Edited offline');
+  });
+
+  it('drops a solve whose document changed while it ran, keeps stale, and drops it after Discard (PR5-7)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = chainDocument(false);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+
+    // F5, then a duration edit before the solve answers.
+    let pending!: Promise<SolveResult>;
+    act(() => {
+      pending = result.current.calculate();
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 4800, remainingDuration: 4800 },
+      });
+    });
+    let landed!: SolveResult;
+    await act(async () => {
+      landed = await pending;
+    });
+    expect(landed.ok).toBe(true);
+    expect(result.current.stale).toBe(true);
+    expect(result.current.summary).toBeNull();
+    expect(result.current.document.computed).toBeNull();
+    expect(result.current.document.activities[0]?.originalDuration).toBe(4800);
+    expect(result.current.lastAnnouncement).toBe('Entered edit mode');
+
+    // The next F5 solves the edited document.
+    await act(async () => {
+      await result.current.calculate();
+    });
+    expect(result.current.stale).toBe(false);
+    expect(result.current.summary?.activities.a1?.earlyFinish).toBe('2026-01-16T17:00');
+    expect(result.current.summary?.activities.a2?.earlyFinish).toBe('2026-01-23T17:00');
+
+    // Discard while a solve runs: its result never reaches the restored document.
+    await act(async () => {
+      const solving = result.current.calculate();
+      await result.current.discard();
+      await solving;
+    });
+    expect(result.current.mode).toBe('view');
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.stale).toBe(false);
+    expect(result.current.summary).toBeNull();
+    expect(result.current.document.activities[0]?.originalDuration).toBe(2400);
+  });
+
+  it('applies only the newest of overlapping Auto-calculate solves (PR5-7)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(true),
+          initialRevision: schedule.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 4800, remainingDuration: 4800 },
+      });
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 7200, remainingDuration: 7200 },
+      });
+    });
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(result.current.summary?.activities.a1?.earlyFinish).toBe('2026-01-23T17:00');
+    expect(result.current.summary?.activities.a2?.earlyFinish).toBe('2026-01-30T17:00');
+    expect(result.current.document.computed).toBe(result.current.summary);
+  });
+
+  it('re-acquires its own expired lock and saves when Save meets the lock-expired conflict (PR3-9)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = makeDocument({
+      activities: [makeActivity({ id: 'a1', code: 'A1010', name: 'Initial' })],
+    });
+    const acquireSpy = vi.spyOn(dataLayer.repository, 'acquireScheduleLock');
+    const saveSpy = vi.spyOn(dataLayer.repository, 'saveScheduleDocument');
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Edited after sleep' },
+      });
+    });
+    // The tab slept past the 15-minute TTL: the lock is still ours, but expired.
+    dataLayer.store.write((db) => {
+      const row = db.schedules.find((s) => s.id === schedule.id)!;
+      row.lock = { ...row.lock!, expiresAt: new Date(Date.now() - 60_000).toISOString() };
+    });
+
+    let saved = false;
+    await act(async () => {
+      saved = await result.current.save();
+    });
+    expect(saved).toBe(true);
+    expect(acquireSpy).toHaveBeenCalledTimes(2); // Edit, then the re-acquire
+    expect(saveSpy).toHaveBeenCalledTimes(2); // refused, then saved
+    expect(result.current.dataRevision).toBe(2);
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.lock.lost).toBe(false);
+    const stored = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(stored.dataRevision).toBe(2);
+    expect(stored.document?.activities[0]?.name).toBe('Edited after sleep');
+    const lock = dataLayer.store.read().schedules.find((s) => s.id === schedule.id)!.lock!;
+    expect(lock.userId).toBe(dataLayer.store.read().currentUserId);
+    expect(Date.parse(lock.expiresAt)).toBeGreaterThan(Date.now());
+  });
+
+  it('keeps the edits and reports the revision conflict when another editor saved while the lock was expired (PR3-9)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = makeDocument({
+      activities: [makeActivity({ id: 'a1', code: 'A1010', name: 'Initial' })],
+    });
+    const saveSpy = vi.spyOn(dataLayer.repository, 'saveScheduleDocument');
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Edited after sleep' },
+      });
+    });
+    // The lock expired, another editor took it, saved revision 2 and released it.
+    dataLayer.store.write((db) => {
+      const row = db.schedules.find((s) => s.id === schedule.id)!;
+      row.lock = { ...row.lock!, expiresAt: new Date(Date.now() - 60_000).toISOString() };
+      row.dataRevision = 2;
+    });
+
+    let saved = true;
+    await act(async () => {
+      saved = await result.current.save();
+    });
+    expect(saved).toBe(false);
+    expect(saveSpy).toHaveBeenCalledTimes(2); // lock refused, then the retry meets the new revision
+    await expect(saveSpy.mock.results[1]!.value).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'This schedule was changed elsewhere. Reload and try again.',
+    });
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.document.activities[0]?.name).toBe('Edited after sleep');
+    const stored = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(stored.dataRevision).toBe(2);
+    expect(stored.document?.activities[0]?.name).not.toBe('Edited after sleep');
+    // The re-taken lock goes back at once and the banner reads the conflict.
+    expect(dataLayer.store.read().schedules.find((s) => s.id === schedule.id)!.lock).toBeNull();
+    expect(result.current.revisionConflict).toBe(true);
+    expect(result.current.lock.lost).toBe(false);
+    expect(result.current.mode).toBe('edit');
+  });
+
+  it('gives the lock back and reports the revision conflict when the heartbeat re-takes it after another editor saved (PR3-9)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = makeDocument({
+      activities: [makeActivity({ id: 'a1', code: 'A1010', name: 'Initial' })],
+    });
+    // The list row shows this tab's lock, as after Edit.
+    const lockedRow = {
+      ...schedule,
+      lock: await dataLayer.repository.acquireScheduleLock(schedule.id),
+    };
+    const acquireSpy = vi.spyOn(dataLayer.repository, 'acquireScheduleLock');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule: lockedRow,
+          initialDocument,
+          initialRevision: schedule.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Edited before sleep' },
+      });
+    });
+    // The tab slept: the lock expired, another editor took it, saved revision 2 and released it.
+    dataLayer.store.write((db) => {
+      const row = db.schedules.find((s) => s.id === schedule.id)!;
+      row.lock = null;
+      row.dataRevision = 2;
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS);
+    });
+    await waitFor(() => expect(result.current.revisionConflict).toBe(true));
+    expect(acquireSpy).toHaveBeenCalledTimes(2); // Edit, then the heartbeat re-take
+    await waitFor(() =>
+      expect(dataLayer.store.read().schedules.find((s) => s.id === schedule.id)!.lock).toBeNull(),
+    );
+    expect(result.current.mode).toBe('edit');
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.document.activities[0]?.name).toBe('Edited before sleep');
+    expect(result.current.dataRevision).toBe(1);
+  });
+
+  it('keeps edits dispatched during a save dirty and unsaved (PR3-9)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = makeDocument({
+      activities: [makeActivity({ id: 'a1', code: 'A1010', name: 'Initial' })],
+    });
+    const repository = dataLayer.repository;
+    const realSave = repository.saveScheduleDocument.bind(repository);
+    let openGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    vi.spyOn(repository, 'saveScheduleDocument').mockImplementationOnce(async (input) => {
+      await gate;
+      return realSave(input);
+    });
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Sent name' },
+      });
+    });
+
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = result.current.save();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Renamed while saving' },
+      });
+    });
+    let saved = false;
+    await act(async () => {
+      openGate();
+      saved = await saving;
+    });
+
+    expect(saved).toBe(true);
+    expect(result.current.dataRevision).toBe(2);
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.document.activities[0]?.name).toBe('Renamed while saving');
+    const stored = await repository.getScheduleDocument(schedule.id);
+    expect(stored.dataRevision).toBe(2);
+    expect(stored.document?.activities[0]?.name).toBe('Sent name');
+
+    // Discard goes back to what was stored, not to what was shown when the save landed.
+    await act(async () => {
+      await result.current.discard();
+    });
+    expect(result.current.document.activities[0]?.name).toBe('Sent name');
+  });
+
+  it('shows the stored save and holds no lock when Discard lands while the save response is on its way (PR3-9)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = makeDocument({
+      activities: [makeActivity({ id: 'a1', code: 'A1010', name: 'Initial' })],
+    });
+    const repository = dataLayer.repository;
+    const realSave = repository.saveScheduleDocument.bind(repository);
+    let openGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let markCommitted!: () => void;
+    const committed = new Promise<void>((resolve) => {
+      markCommitted = resolve;
+    });
+    // The server commits at once; only the answer waits.
+    vi.spyOn(repository, 'saveScheduleDocument').mockImplementationOnce(async (input) => {
+      const answer = await realSave(input);
+      markCommitted();
+      await gate;
+      return answer;
+    });
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Sent' },
+      });
+    });
+
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = result.current.save();
+    });
+    await act(async () => {
+      await committed;
+    });
+    await act(async () => {
+      await result.current.discard();
+    });
+    let saved = false;
+    await act(async () => {
+      openGate();
+      saved = await saving;
+    });
+
+    expect(saved).toBe(true);
+    expect(result.current.mode).toBe('view');
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.dataRevision).toBe(2);
+    expect(result.current.document.activities[0]?.name).toBe('Sent');
+    const stored = await repository.getScheduleDocument(schedule.id);
+    expect(stored.dataRevision).toBe(2);
+    expect(stored.document?.activities[0]?.name).toBe('Sent');
+    expect(dataLayer.store.read().schedules.find((s) => s.id === schedule.id)!.lock).toBeNull();
+  });
+
+  it('does not take the lock back or save when Discard released it before the save reached the server (PR3-9)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = makeDocument({
+      activities: [makeActivity({ id: 'a1', code: 'A1010', name: 'Initial' })],
+    });
+    const repository = dataLayer.repository;
+    const realSave = repository.saveScheduleDocument.bind(repository);
+    let openGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    // The upload runs first; the save call reaches the server after Discard's release.
+    const saveSpy = vi
+      .spyOn(repository, 'saveScheduleDocument')
+      .mockImplementationOnce(async (input) => {
+        markStarted();
+        await gate;
+        return realSave(input);
+      });
+    const acquireSpy = vi.spyOn(repository, 'acquireScheduleLock');
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Sent' },
+      });
+    });
+
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = result.current.save();
+    });
+    await act(async () => {
+      await started;
+    });
+    await act(async () => {
+      await result.current.discard();
+    });
+    let saved = true;
+    await act(async () => {
+      openGate();
+      saved = await saving;
+    });
+
+    expect(saved).toBe(false);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(acquireSpy).toHaveBeenCalledTimes(1); // Edit only
+    expect(result.current.mode).toBe('view');
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.revisionConflict).toBe(false);
+    expect(result.current.dataRevision).toBe(1);
+    expect(result.current.document.activities[0]?.name).toBe('Initial');
+    const stored = await repository.getScheduleDocument(schedule.id);
+    expect(stored.dataRevision).toBe(1);
+    expect(dataLayer.store.read().schedules.find((s) => s.id === schedule.id)!.lock).toBeNull();
+  });
+
+  it('tells the page that Edit mode ended when it unmounts while editing', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const onEditingChange = vi.fn();
+    const { result, unmount } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(false),
+          initialRevision: schedule.dataRevision,
+          onEditingChange,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      await result.current.enterEdit();
+    });
+    expect(onEditingChange).toHaveBeenLastCalledWith(true);
+
+    unmount();
+    expect(onEditingChange).toHaveBeenLastCalledWith(false);
+    expect(onEditingChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets an Auto-calculate solve apply when a command that keeps the dates valid lands while it runs (PR5-7)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = chainDocument(true);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 4800, remainingDuration: 4800 },
+      });
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a2',
+        changes: { name: 'Renamed during the solve' },
+      });
+    });
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(result.current.summary?.activities.a1?.earlyFinish).toBe('2026-01-16T17:00');
+    expect(result.current.summary?.activities.a2?.earlyFinish).toBe('2026-01-23T17:00');
+    expect(result.current.document.computed).toBe(result.current.summary);
+    expect(result.current.document.activities[1]?.name).toBe('Renamed during the solve');
+  });
+
+  it('drops the result of a solve that Undo overtook (PR5-7)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = chainDocument(false);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 4800, remainingDuration: 4800 },
+      });
+    });
+
+    let pending!: Promise<SolveResult>;
+    act(() => {
+      pending = result.current.calculate();
+      result.current.undo();
+    });
+    let landed!: SolveResult;
+    await act(async () => {
+      landed = await pending;
+    });
+    expect(landed.ok).toBe(true);
+    expect(result.current.stale).toBe(true);
+    expect(result.current.summary).toBeNull();
+    expect(result.current.document.computed).toBeNull();
+    expect(result.current.document.activities[0]?.originalDuration).toBe(2400);
+    expect(result.current.canRedo).toBe(true);
   });
 });

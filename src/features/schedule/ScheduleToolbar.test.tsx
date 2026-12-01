@@ -60,6 +60,7 @@ function makeEditor(overrides: Partial<ScheduleEditorController> = {}): Schedule
     mode: 'view',
     dirty: false,
     stale: false,
+    revisionConflict: false,
     isCalculating: false,
     isSaving: false,
     cycleError: null,
@@ -108,6 +109,7 @@ function makeEditor(overrides: Partial<ScheduleEditorController> = {}): Schedule
     exitEdit: vi.fn(async () => undefined),
     save: vi.fn(async () => true),
     discard: vi.fn(async () => undefined),
+    downloadChanges: vi.fn(),
     selectKey: vi.fn(),
     jumpToActivity: vi.fn(),
     toggleWbs: vi.fn(),
@@ -256,5 +258,17 @@ describe('ScheduleToolbar', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
     await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
     expect(editor.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Discard and Done editing while a save runs', () => {
+    const { unmount } = renderToolbar({
+      editor: makeEditor({ mode: 'edit', dirty: true, isSaving: true }),
+    });
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    unmount();
+
+    renderToolbar({ editor: makeEditor({ mode: 'edit', dirty: false, isSaving: true }) });
+    expect(screen.getByRole('button', { name: 'Done editing' })).toBeDisabled();
   });
 });

@@ -21,7 +21,12 @@ import {
 } from '@/features/schedule/commands';
 import { useSaveScheduleDocument } from '@/hooks/useScheduleDocument';
 import { useScheduleEngine } from '@/hooks/useScheduleEngine';
-import { useScheduleLock } from '@/hooks/useScheduleLock';
+import {
+  isLockExpiredError,
+  isRevisionConflictError,
+  useScheduleLock,
+} from '@/hooks/useScheduleLock';
+import { saveFile } from '@/lib/download';
 import { errorMessage } from '@/lib/format';
 
 export interface ScheduleEditorState {
@@ -31,6 +36,8 @@ export interface ScheduleEditorState {
   mode: 'view' | 'edit';
   dirty: boolean;
   stale: boolean;
+  /** Someone else saved since this document was loaded or saved (R5); the lock was given back. */
+  revisionConflict: boolean;
   isCalculating: boolean;
   isSaving: boolean;
   cycleError: SolverError | null;
@@ -51,6 +58,7 @@ export interface ScheduleEditorState {
   exitEdit(): Promise<void>; // only when clean
   save(): Promise<boolean>;
   discard(): Promise<void>;
+  downloadChanges(): void; // saves the in-memory document as "{schedule name} - unsaved changes.json"
   selectKey(key: string | null): void;
   jumpToActivity(activityId: string): void;
   toggleWbs(wbsId: string): void;
@@ -75,6 +83,8 @@ export interface UseScheduleEditorParams {
   schedule: Schedule;
   initialDocument: ScheduleDocument;
   initialRevision: number;
+  /** Told when Edit mode starts and ends, so the page keeps this editor while it edits. */
+  onEditingChange?(editing: boolean): void;
 }
 
 const EMPTY_ROLLUPS: Record<string, ComputedWbsRollup> = {};
@@ -92,6 +102,7 @@ export function useScheduleEditor({
   schedule,
   initialDocument,
   initialRevision,
+  onEditingChange,
 }: UseScheduleEditorParams): ScheduleEditorController {
   const {
     solve: engineSolve,
@@ -99,10 +110,10 @@ export function useScheduleEditor({
     traceDrivingPath: engineTraceDrivingPath,
     isCalculating,
   } = useScheduleEngine();
-  const lock = useScheduleLock(schedule);
-  const { acquire: lockAcquire, release: lockRelease } = lock;
   const { mutateAsync: saveScheduleAsync } = useSaveScheduleDocument();
 
+  // The page may pass a newer document later (after a save); the editor keeps its own copy.
+  const [openedDocument] = useState<ScheduleDocument>(initialDocument);
   const [document, setDocument] = useState<ScheduleDocument>(initialDocument);
   const [summary, setSummary] = useState<ComputedScheduleSummary | null>(initialDocument.computed);
   const [rollups, setRollups] = useState<Record<string, ComputedWbsRollup>>(
@@ -112,6 +123,7 @@ export function useScheduleEditor({
   const [mode, setMode] = useState<'view' | 'edit'>('view');
   const [dirty, setDirty] = useState(false);
   const [stale, setStale] = useState(false);
+  const [revisionConflict, setRevisionConflict] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [cycleError, setCycleError] = useState<SolverError | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -134,12 +146,37 @@ export function useScheduleEditor({
   const enteringRef = useRef(false);
   const savingRef = useRef(false);
   const rollupSeqRef = useRef(0);
+  // Bumped by every change that makes calculated dates outdated: a dispatch whose command is
+  // stale, Undo, Redo and Discard (never Calculate). A solve started before a bump is dropped.
+  const editSeqRef = useRef(0);
+  // Bumped by Discard. A save that a Discard overtook neither re-takes the lock nor reports.
+  const discardSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const onEditingChangeRef = useRef(onEditingChange);
+
+  // After the heartbeat takes an expired lock back: if someone saved while it was free, give it
+  // back and show the revision conflict, as a Save would (R5). A save in flight checks the
+  // revision itself and moves revisionRef when it lands.
+  const handleRetake = useCallback((currentRevision: number): boolean => {
+    if (modeRef.current !== 'edit' || savingRef.current) return false;
+    if (currentRevision <= revisionRef.current) return false;
+    setRevisionConflict(true);
+    return true;
+  }, []);
+  const lock = useScheduleLock(schedule, { onRetake: handleRetake });
+  const { acquire: lockAcquire, reacquire: lockReacquire, release: lockRelease } = lock;
+
+  useEffect(() => {
+    onEditingChangeRef.current = onEditingChange;
+  }, [onEditingChange]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      // The page holds its document while this editor edits; if the editor goes away in Edit
+      // mode, the page must load the current revision again.
+      if (modeRef.current === 'edit') onEditingChangeRef.current?.(false);
     };
   }, []);
 
@@ -162,7 +199,7 @@ export function useScheduleEditor({
   useEffect(() => {
     let cancelled = false;
     const seq = ++rollupSeqRef.current;
-    void engineRollup(initialDocument, initialDocument.computed)
+    void engineRollup(openedDocument, openedDocument.computed)
       .then((next) => {
         if (!cancelled && mountedRef.current && seq === rollupSeqRef.current) {
           setRollups(next);
@@ -172,12 +209,15 @@ export function useScheduleEditor({
     return () => {
       cancelled = true;
     };
-  }, [engineRollup, initialDocument]);
+  }, [engineRollup, openedDocument]);
 
   const runCalculate = useCallback(
     async (targetDoc: ScheduleDocument): Promise<SolveResult> => {
+      const editSeq = editSeqRef.current;
       const result = await engineSolve(targetDoc);
       if (!mountedRef.current) return result;
+      // The document changed while solving: keep stale and the shown dates; a newer solve or F5 applies.
+      if (editSeq !== editSeqRef.current) return result;
       if (result.ok) {
         const nextSummary = result.summary;
         const nextDoc: ScheduleDocument = {
@@ -217,6 +257,7 @@ export function useScheduleEditor({
     (command: ScheduleCommand): CommandResult => {
       const result = applyCommand(docRef.current, command);
       if (!result.ok) return result;
+      if (result.stale) editSeqRef.current += 1;
 
       const nextHistory = record(historyRef.current, {
         command,
@@ -264,6 +305,7 @@ export function useScheduleEditor({
   const undo = useCallback(() => {
     const step = undoHistory(docRef.current, historyRef.current);
     if (step === null) return;
+    editSeqRef.current += 1;
     docRef.current = step.document;
     historyRef.current = step.history;
     dirtyRef.current = true;
@@ -279,6 +321,7 @@ export function useScheduleEditor({
   const redo = useCallback(() => {
     const step = redoHistory(docRef.current, historyRef.current);
     if (step === null) return;
+    editSeqRef.current += 1;
     docRef.current = step.document;
     historyRef.current = step.history;
     dirtyRef.current = true;
@@ -301,6 +344,7 @@ export function useScheduleEditor({
       modeRef.current = 'edit';
       setMode('edit');
       setLastAnnouncement('Entered edit mode');
+      onEditingChange?.(true);
       return true;
     } catch (error) {
       toast.error(errorMessage(error));
@@ -308,7 +352,7 @@ export function useScheduleEditor({
     } finally {
       enteringRef.current = false;
     }
-  }, [lockAcquire]);
+  }, [lockAcquire, onEditingChange]);
 
   const exitEdit = useCallback(async (): Promise<void> => {
     if (dirtyRef.current) return;
@@ -320,32 +364,79 @@ export function useScheduleEditor({
     if (!mountedRef.current) return;
     modeRef.current = 'view';
     setMode('view');
+    setRevisionConflict(false);
     setLastAnnouncement('Exited edit mode');
-  }, [lockRelease]);
+    onEditingChange?.(false);
+  }, [lockRelease, onEditingChange]);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (savingRef.current || !dirtyRef.current) return false;
     savingRef.current = true;
     setIsSaving(true);
-    try {
-      const saved = await saveScheduleAsync({
+    const discardSeq = discardSeqRef.current;
+    // Discarded, or the page left, while this save ran: the user dropped these edits.
+    const abandoned = () => !mountedRef.current || discardSeqRef.current !== discardSeq;
+    // The document each attempt sends: edits or a calculation that land while it runs stay unsaved.
+    let sent = docRef.current;
+    const attempt = () => {
+      sent = docRef.current;
+      return saveScheduleAsync({
         scheduleId: schedule.id,
         expectedRevision: revisionRef.current,
-        document: docRef.current,
+        document: sent,
       });
+    };
+    try {
+      let saved: { schedule: Schedule; dataRevision: number };
+      try {
+        saved = await attempt();
+      } catch (error) {
+        // After a Discard the lock was given back on purpose: never take it again.
+        if (!isLockExpiredError(error) || abandoned()) throw error;
+        // R1/R2: take back our own expired lock (throws and flags lost if another user holds it);
+        // R5's revision check still refuses the retry if anyone saved in between.
+        await lockReacquire();
+        if (abandoned()) return false; // the lock hook gave a lock taken after Discard back
+        saved = await attempt();
+      }
       if (!mountedRef.current) return true;
       revisionRef.current = saved.dataRevision;
-      savedDocRef.current = docRef.current;
+      savedDocRef.current = sent;
+      if (discardSeqRef.current !== discardSeq && !dirtyRef.current) {
+        // The server stored `sent` before the Discard reached it: show what is stored, not the
+        // older baseline, so View mode is clean and a later Save starts from this revision.
+        docRef.current = sent;
+        summaryRef.current = sent.computed;
+        staleRef.current = false;
+        setDocument(sent);
+        setSummary(sent.computed);
+        setStale(false);
+        void refreshRollups(sent, sent.computed);
+      }
+      const stillDirty = docRef.current !== sent;
       historyRef.current = emptyHistory();
-      dirtyRef.current = false;
+      dirtyRef.current = stillDirty;
       setDataRevision(saved.dataRevision);
       setHistory(historyRef.current);
-      setDirty(false);
+      setDirty(stillDirty);
+      setRevisionConflict(false);
       toast.success('Schedule saved');
       setLastAnnouncement('Schedule saved');
       return true;
     } catch (error) {
+      if (abandoned()) return false;
+      const changedElsewhere = isRevisionConflictError(error);
+      if (changedElsewhere) setRevisionConflict(true);
       toast.error(errorMessage(error));
+      if (changedElsewhere) {
+        // R5: someone saved since this document was loaded. Give the lock back (quietly); the edits
+        // stay in memory and the banner offers them as a download.
+        try {
+          await lockRelease();
+        } catch {
+          // Best-effort release.
+        }
+      }
       return false;
     } finally {
       savingRef.current = false;
@@ -353,9 +444,11 @@ export function useScheduleEditor({
         setIsSaving(false);
       }
     }
-  }, [saveScheduleAsync, schedule.id]);
+  }, [lockReacquire, lockRelease, refreshRollups, saveScheduleAsync, schedule.id]);
 
   const discard = useCallback(async (): Promise<void> => {
+    editSeqRef.current += 1;
+    discardSeqRef.current += 1;
     const baseline = savedDocRef.current;
     docRef.current = baseline;
     summaryRef.current = baseline.computed;
@@ -378,8 +471,15 @@ export function useScheduleEditor({
     if (!mountedRef.current) return;
     modeRef.current = 'view';
     setMode('view');
+    setRevisionConflict(false);
     setLastAnnouncement('Discarded unsaved changes');
-  }, [lockRelease, refreshRollups]);
+    onEditingChange?.(false);
+  }, [lockRelease, onEditingChange, refreshRollups]);
+
+  const downloadChanges = useCallback(() => {
+    const blob = new Blob([JSON.stringify(docRef.current)], { type: 'application/json' });
+    saveFile(blob, `${schedule.name} - unsaved changes.json`);
+  }, [schedule.name]);
 
   const selectKey = useCallback((key: string | null) => {
     setSelectedKey(key);
@@ -450,6 +550,7 @@ export function useScheduleEditor({
     mode,
     dirty,
     stale,
+    revisionConflict,
     isCalculating,
     isSaving,
     cycleError,
@@ -472,6 +573,7 @@ export function useScheduleEditor({
     exitEdit,
     save,
     discard,
+    downloadChanges,
     selectKey,
     jumpToActivity,
     toggleWbs,

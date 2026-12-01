@@ -1,7 +1,12 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { Schedule } from '@/data/types';
 import { useSaveScheduleDocument, useScheduleDocument } from '@/hooks/useScheduleDocument';
-import { createTestDataLayer, makeImportScheduleInput } from '@/test/fakes';
+import {
+  createTestDataLayer,
+  makeImportScheduleInput,
+  makeSampleScheduleDocument,
+} from '@/test/fakes';
 import { createQueryWrapper } from '@/test/render';
 
 async function makeUnmaterializedImport(options: { withMapping: boolean }) {
@@ -99,6 +104,119 @@ describe('useScheduleDocument', () => {
     const stored = await dl.repository.getScheduleDocument(schedule.id);
     expect(stored.dataRevision).toBe(1);
     expect(stored.document?.activities).toHaveLength(6);
+  });
+
+  it('opens the stored snapshot and revision when another editor materialized and saved first (PR4-1)', async () => {
+    const { dl, schedule } = await makeUnmaterializedImport({ withMapping: true });
+    // Another editor materializes and saves while this tab still holds the old list row.
+    const theirs = makeSampleScheduleDocument({
+      settings: { ...makeSampleScheduleDocument().settings, statusDate: '2026-10-20T08:00' },
+    });
+    await dl.repository.materializeScheduleDocument({
+      scheduleId: schedule.id,
+      document: makeSampleScheduleDocument(),
+    });
+    await dl.repository.acquireScheduleLock(schedule.id);
+    await dl.repository.saveScheduleDocument({
+      scheduleId: schedule.id,
+      expectedRevision: 1,
+      document: theirs,
+    });
+    await dl.repository.releaseScheduleLock(schedule.id);
+    expect(schedule.hasScheduleData).toBe(false);
+
+    const materializeSpy = vi.spyOn(dl.repository, 'materializeScheduleDocument');
+    const wrapper = createQueryWrapper(dl);
+    const { result } = renderHook(() => useScheduleDocument(schedule, 'editor'), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    if (result.current.status !== 'ready') return;
+    expect(result.current.document.activities).toHaveLength(2);
+    expect(result.current.document).toEqual(theirs);
+    expect(result.current.dataRevision).toBe(2);
+    expect(result.current.persisted).toBe(true);
+    await expect(materializeSpy.mock.results[0]!.value).resolves.toEqual({ dataRevision: 2 });
+
+    // The (id, 2) cache entry holds the stored snapshot, so the refreshed row opens it too.
+    const [fresh] = await dl.repository.listSchedules(schedule.projectId);
+    expect(fresh).toMatchObject({ hasScheduleData: true, dataRevision: 2 });
+    const reopened = renderHook(() => useScheduleDocument(fresh, 'editor'), { wrapper });
+    expect(reopened.result.current).toEqual({
+      status: 'ready',
+      document: theirs,
+      dataRevision: 2,
+      persisted: true,
+    });
+  });
+
+  it('keeps the open document in Edit mode when the list shows a newer revision, and loads it after (PR3-9)', async () => {
+    const dl = createTestDataLayer();
+    const harbor = dl.store.read().projects.find((p) => p.code === '003')!;
+    const up02 = (await dl.repository.listSchedules(harbor.id)).find((s) => s.code === 'UP-02')!;
+    const getSpy = vi.spyOn(dl.repository, 'getScheduleDocument');
+    const wrapper = createQueryWrapper(dl);
+    const { result, rerender } = renderHook(
+      ({ row, editing }: { row: Schedule; editing: boolean }) =>
+        useScheduleDocument(row, 'owner', { editing }),
+      { wrapper, initialProps: { row: up02, editing: false } },
+    );
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const opened = result.current;
+    rerender({ row: up02, editing: true });
+
+    // Another editor saved revision 2 after this tab's lock expired.
+    dl.store.write((db) => {
+      db.schedules.find((s) => s.id === up02.id)!.dataRevision = 2;
+    });
+    const newer = { ...up02, dataRevision: 2 };
+    rerender({ row: newer, editing: true });
+    expect(result.current).toEqual(opened);
+    expect(getSpy).toHaveBeenCalledTimes(1);
+
+    // Leaving Edit mode loads the newer revision, as in View mode.
+    rerender({ row: newer, editing: false });
+    expect(result.current).toEqual({ status: 'loading' });
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', dataRevision: 2 }));
+    expect(getSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the blank document it opened in Edit mode when the schedule is first saved elsewhere, and loads that save after (PR3-9)', async () => {
+    const dl = createTestDataLayer();
+    const tower = dl.store.read().projects.find((p) => p.code === '001')!;
+    const [main] = await dl.repository.listSchedules(tower.id);
+    expect(main).toMatchObject({ source: 'blank', hasScheduleData: false, dataRevision: 0 });
+    const wrapper = createQueryWrapper(dl);
+    const { result, rerender } = renderHook(
+      ({ row, editing }: { row: Schedule; editing: boolean }) =>
+        useScheduleDocument(row, 'owner', { editing }),
+      { wrapper, initialProps: { row: main!, editing: false } },
+    );
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const opened = result.current;
+    rerender({ row: main!, editing: true });
+
+    // Another tab saves the first revision, with a new status date, while this tab edits.
+    const theirs = makeSampleScheduleDocument({
+      settings: { ...makeSampleScheduleDocument().settings, statusDate: '2026-10-20T08:00' },
+    });
+    await dl.repository.acquireScheduleLock(main!.id);
+    await dl.repository.saveScheduleDocument({
+      scheduleId: main!.id,
+      expectedRevision: 0,
+      document: theirs,
+    });
+    await dl.repository.releaseScheduleLock(main!.id);
+    const [saved] = await dl.repository.listSchedules(tower.id);
+    expect(saved).toMatchObject({ hasScheduleData: true, dataRevision: 1 });
+    expect(saved!.statusDate).not.toBe(main!.statusDate);
+
+    rerender({ row: saved!, editing: true });
+    expect(result.current).toEqual(opened);
+
+    // Leaving Edit mode loads the saved revision.
+    rerender({ row: saved!, editing: false });
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', dataRevision: 1 }));
+    if (result.current.status !== 'ready') return;
+    expect(result.current.document).toEqual(theirs);
   });
 
   it('saves schedule documents through useSaveScheduleDocument and updates revision', async () => {

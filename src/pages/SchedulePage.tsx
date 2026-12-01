@@ -44,16 +44,19 @@ function ScheduleEditorWorkspace({
   workspace,
   initialDocument,
   initialRevision,
+  onEditingChange,
 }: {
   schedule: Schedule;
   workspace: WorkspaceSummary;
   initialDocument: ScheduleDocument;
   initialRevision: number;
+  onEditingChange(editing: boolean): void;
 }): ReactElement {
   const editor = useScheduleEditor({
     schedule,
     initialDocument,
     initialRevision,
+    onEditingChange,
   });
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const ganttRef = useRef<ScheduleGanttHandle>(null);
@@ -396,13 +399,27 @@ function ScheduleEditorWorkspace({
         />
       )}
 
-      {editor.mode === 'edit' && editor.lock.lost && (
+      {editor.mode === 'edit' && (editor.revisionConflict || editor.lock.lost) && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-xs font-medium text-warning-foreground"
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-          <span>Your edit lock expired. Download your changes or reload the schedule.</span>
+          <span>
+            {editor.revisionConflict
+              ? 'This schedule was changed elsewhere. Download your changes or reload the schedule.'
+              : 'Your edit lock expired. Download your changes or reload the schedule.'}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={editor.downloadChanges}
+          >
+            <Download aria-hidden="true" />
+            Download your changes
+          </Button>
         </div>
       )}
 
@@ -500,7 +517,10 @@ function ScheduleDocumentHost({
   schedule: Schedule;
   workspace: WorkspaceSummary;
 }): ReactElement {
-  const docState = useScheduleDocument(schedule, workspace.myRole);
+  // While the editor is in Edit mode a revision saved elsewhere does not replace it, so its unsaved
+  // edits stay in memory (P4 core plan Review Focus 1).
+  const [editing, setEditing] = useState(false);
+  const docState = useScheduleDocument(schedule, workspace.myRole, { editing });
   const downloadSource = useDownloadSourceFile();
 
   if (docState.status === 'loading') {
@@ -584,6 +604,7 @@ function ScheduleDocumentHost({
       workspace={workspace}
       initialDocument={docState.document}
       initialRevision={docState.dataRevision}
+      onEditingChange={setEditing}
     />
   );
 }

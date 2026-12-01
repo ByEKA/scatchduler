@@ -241,6 +241,7 @@ export function ScheduleToolbar({
                 variant="outline"
                 size="xs"
                 className={OUTLINE_CLASSES}
+                disabled={editor.isSaving}
                 onClick={() => setDiscardOpen(true)}
               >
                 <X className="size-3.5" aria-hidden="true" />
@@ -252,6 +253,7 @@ export function ScheduleToolbar({
                 variant="outline"
                 size="xs"
                 className={OUTLINE_CLASSES}
+                disabled={editor.isSaving}
                 onClick={() => {
                   void editor.exitEdit();
                 }}

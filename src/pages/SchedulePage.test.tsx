@@ -1,7 +1,11 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { createTestDataLayer } from '@/test/fakes';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { ScheduleDocument } from '@/data/schedule-types';
+import { saveFile } from '@/lib/download';
+import { createTestDataLayer, makeSampleScheduleDocument } from '@/test/fakes';
 import { renderApp } from '@/test/render';
+
+vi.mock('@/lib/download', () => ({ saveFile: vi.fn() }));
 
 describe('SchedulePage', () => {
   it('shows Not found for an unknown scheduleId', async () => {
@@ -94,5 +98,136 @@ describe('SchedulePage', () => {
       .read()
       .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
     expect(up2.lock).toBeNull();
+  });
+
+  it('shows the lost-lock banner with a download of the unsaved document when another user holds the lock', async () => {
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const { user } = renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: '+ Activity' }));
+
+    // Mert takes the lock (as after this tab's lock expired).
+    const mert = dataLayer.store.read().users.find((u) => u.email === 'mert.demir@example.com')!;
+    dataLayer.store.write((db) => {
+      db.schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!.lock = {
+        userId: mert.id,
+        userName: 'Mert Demir',
+        lockedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      };
+    });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText('This schedule is being edited by Mert Demir.'),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Your edit lock expired. Download your changes or reload the schedule.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Download your changes' }));
+
+    expect(saveFile).toHaveBeenCalledOnce();
+    const [blob, fileName] = vi.mocked(saveFile).mock.calls[0]!;
+    expect(fileName).toBe('Update 2 - unsaved changes.json');
+    expect(blob.type).toBe('application/json');
+    const downloaded = JSON.parse(await blob.text()) as ScheduleDocument;
+    expect(downloaded.activities).toHaveLength(7); // the seeded 6 plus the new one
+    const up2 = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    expect(up2.dataRevision).toBe(1); // nothing overwritten
+  });
+
+  it('shows the changed-elsewhere banner with a download of the unsaved document after a revision-conflict save (PR3-9)', async () => {
+    vi.mocked(saveFile).mockClear();
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const { user } = renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: '+ Activity' }));
+
+    // The lock expired; another editor took it, saved revision 2 and released it.
+    dataLayer.store.write((db) => {
+      const row = db.schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+      row.lock = null;
+      row.dataRevision = 2;
+    });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText('This schedule was changed elsewhere. Reload and try again.'),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'This schedule was changed elsewhere. Download your changes or reload the schedule.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Your edit lock expired. Download your changes or reload the schedule.'),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Download your changes' }));
+
+    expect(saveFile).toHaveBeenCalledOnce();
+    const [blob, fileName] = vi.mocked(saveFile).mock.calls[0]!;
+    expect(fileName).toBe('Update 2 - unsaved changes.json');
+    expect(blob.type).toBe('application/json');
+    const downloaded = JSON.parse(await blob.text()) as ScheduleDocument;
+    expect(downloaded.activities).toHaveLength(7); // the seeded 6 plus the new one
+    const up2 = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    expect(up2.dataRevision).toBe(2); // the other editor's revision is kept
+    expect(up2.lock).toBeNull(); // this tab gave the re-taken lock back
+  });
+
+  it('keeps the editor, its edits and the banner when another tab saves a blank schedule first, and opens that save after Discard (PR3-9)', async () => {
+    vi.mocked(saveFile).mockClear();
+    const dataLayer = createTestDataLayer();
+    const tower = dataLayer.store.read().projects.find((p) => p.code === '001')!;
+    const { user } = renderApp(`/w/${tower.workspaceId}/p/${tower.id}/schedule`, { dataLayer });
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: '+ Activity' }));
+    expect(await screen.findByText('1 activity')).toBeInTheDocument();
+
+    // Another tab of the same user saves the first revision and gives the lock back.
+    const main = dataLayer.store.read().schedules.find((s) => s.projectId === tower.id)!;
+    expect(main).toMatchObject({ source: 'blank', dataFilePath: null, dataRevision: 0 });
+    await dataLayer.repository.acquireScheduleLock(main.id);
+    await dataLayer.repository.saveScheduleDocument({
+      scheduleId: main.id,
+      expectedRevision: 0,
+      document: makeSampleScheduleDocument(),
+    });
+    await dataLayer.repository.releaseScheduleLock(main.id);
+    const listSpy = vi.spyOn(dataLayer.repository, 'listSchedules');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText('This schedule was changed elsewhere. Reload and try again.'),
+    ).toBeInTheDocument();
+    // The list refetches after the refused save and shows the schedule saved at revision 1.
+    await vi.waitFor(() => expect(listSpy).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.allSettled(listSpy.mock.results.map((r) => r.value));
+    });
+    expect(
+      await screen.findByText(
+        'This schedule was changed elsewhere. Download your changes or reload the schedule.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 activity')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Download your changes' }));
+    const [blob] = vi.mocked(saveFile).mock.calls[0]!;
+    expect((JSON.parse(await blob.text()) as ScheduleDocument).activities).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByText('2 activities')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(dataLayer.store.read().schedules.find((s) => s.id === main.id)!.lock).toBeNull();
   });
 });

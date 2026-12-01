@@ -1426,6 +1426,48 @@ export function runRepositoryContract(label: string, makeFixture: MakeRepository
         expect(await f.repository.getImportMapping(imported.id)).toEqual(originalMapping);
       });
 
+      it('answers the current revision and keeps the stored snapshot when a saved schedule is materialized again (R7)', async () => {
+        const f = await makeFixture();
+        const metro = f.projectIds['002']!;
+        const blank = await f.repository.createSchedule({
+          projectId: metro,
+          name: 'Materialize Race',
+          code: 'MAT-2',
+        });
+        const saved = makeSampleScheduleDocument({
+          settings: { ...makeSampleScheduleDocument().settings, statusDate: '2026-10-20T08:00' },
+        });
+        expect(
+          await f.repository.materializeScheduleDocument({
+            scheduleId: blank.id,
+            document: makeSampleScheduleDocument(),
+          }),
+        ).toEqual({ dataRevision: 1 });
+        await f.repository.acquireScheduleLock(blank.id);
+        expect(
+          (
+            await f.repository.saveScheduleDocument({
+              scheduleId: blank.id,
+              expectedRevision: 1,
+              document: saved,
+            })
+          ).dataRevision,
+        ).toBe(2);
+        await f.repository.releaseScheduleLock(blank.id);
+
+        // A late materialize (a tab that parsed before the save) keeps the stored snapshot.
+        expect(
+          await f.repository.materializeScheduleDocument({
+            scheduleId: blank.id,
+            document: makeSampleScheduleDocument({ activities: [] }),
+          }),
+        ).toEqual({ dataRevision: 2 });
+        expect(await f.repository.getScheduleDocument(blank.id)).toEqual({
+          document: saved,
+          dataRevision: 2,
+        });
+      });
+
       it('forbids viewers from all lock, materialize and save writes (R3)', async () => {
         const viewer = await makeFixture({ teamRole: 'viewer' });
         const [lookAhead] = await viewer.repository.listSchedules(viewer.projectIds['T-01']!);
