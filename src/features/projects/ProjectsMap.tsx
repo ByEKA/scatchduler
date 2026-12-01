@@ -1,5 +1,5 @@
 import { Compass, ExternalLink, MapPin, MapPinOff, Minus, Plus, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent, ReactElement } from 'react';
 import { Link } from 'react-router';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -7,27 +7,24 @@ import { FOCUS_OUTLINE_CLASSES } from '@/components/layout/top-bar-parts';
 import { Button } from '@/components/ui/button';
 import type { ProjectStatus, ProjectSummary, WorkspaceSummary } from '@/data/types';
 import { useDialogs } from '@/features/dialogs/DialogsProvider';
+import {
+  MAP_BOX_HEIGHT_PX,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  PIN_LAYER_MIN_WIDTH_PX,
+  PIN_LAYER_STYLE,
+  computeFitViewport,
+  isDrawnInBox,
+  panViewport,
+  pinPercent,
+  projectPoint,
+} from '@/features/projects/map-geometry';
+import type { MapViewport } from '@/features/projects/map-geometry';
 import { canEdit } from '@/features/workspaces/roles';
 import { coverFor } from '@/lib/cover';
 import { cn } from '@/lib/utils';
-
-const MAP_WIDTH = 800;
-const MAP_HEIGHT = 500;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 12;
-
-interface MapViewport {
-  centerLat: number;
-  centerLng: number;
-  zoom: number;
-}
-
-// Default framing over Türkiye when no projects have coordinates.
-const DEFAULT_VIEWPORT: MapViewport = {
-  centerLat: 39.2,
-  centerLng: 34.5,
-  zoom: 4,
-};
 
 // Simplified reference landmass polygons ([lng, lat][]) so the map has crisp geographical
 // context locally, in CI and offline without any external tile server (D2, V5).
@@ -135,42 +132,6 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function projectPoint(lat: number, lng: number, viewport: MapViewport): { x: number; y: number } {
-  const degreesPerScreenLng = 64 / viewport.zoom;
-  const cosLat = Math.max(0.35, Math.cos((viewport.centerLat * Math.PI) / 180));
-  const degreesPerScreenLat = degreesPerScreenLng * (MAP_HEIGHT / MAP_WIDTH) * cosLat;
-  const x = MAP_WIDTH / 2 + ((lng - viewport.centerLng) / degreesPerScreenLng) * MAP_WIDTH;
-  const y = MAP_HEIGHT / 2 - ((lat - viewport.centerLat) / degreesPerScreenLat) * MAP_HEIGHT;
-  return { x, y };
-}
-
-function computeFitViewport(mapped: readonly ProjectSummary[]): MapViewport {
-  if (mapped.length === 0) return DEFAULT_VIEWPORT;
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  let minLng = Infinity;
-  let maxLng = -Infinity;
-  for (const project of mapped) {
-    const lat = project.location.latitude!;
-    const lng = project.location.longitude!;
-    if (lat < minLat) minLat = lat;
-    if (lat > maxLat) maxLat = lat;
-    if (lng < minLng) minLng = lng;
-    if (lng > maxLng) maxLng = lng;
-  }
-  const centerLat = (minLat + maxLat) / 2;
-  const centerLng = (minLng + maxLng) / 2;
-  const spanLng = Math.max(2.5, (maxLng - minLng) * 1.6);
-  const cosLat = Math.max(0.35, Math.cos((centerLat * Math.PI) / 180));
-  const spanLatAsLng = Math.max(
-    2.5,
-    ((maxLat - minLat) * 1.6) / (cosLat * (MAP_HEIGHT / MAP_WIDTH)),
-  );
-  const span = Math.max(spanLng, spanLatAsLng);
-  const zoom = clamp(Math.round((64 / span) * 10) / 10, MIN_ZOOM, 8);
-  return { centerLat, centerLng, zoom };
-}
-
 function pinColorClasses(status: ProjectStatus, selected: boolean): string {
   const ring = selected
     ? 'ring-2 ring-ring ring-offset-2 ring-offset-card scale-110'
@@ -214,9 +175,37 @@ export function ProjectsMap({
     return { mapped: withCoords, unmapped: withoutCoords };
   }, [projects]);
 
-  const initialFit = useMemo(() => computeFitViewport(mapped), [mapped]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  // The map box's measured width. Null until the first measurement (and in jsdom); the fit and the
+  // pin filter then treat the box as 736 px wide, where the whole viewBox shows.
+  const [boxWidth, setBoxWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const width = el.getBoundingClientRect().width;
+      setBoxWidth(width > 0 ? width : null);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // The fit for the part of the map the box shows. Until the user pans or zooms there is no
+  // override, so the view refits whenever the measured width changes (the first measurement
+  // included). Fit to projects clears the override.
+  const fit = useMemo(
+    () =>
+      computeFitViewport(
+        mapped.map((project) => ({
+          lat: project.location.latitude!,
+          lng: project.location.longitude!,
+        })),
+        boxWidth ?? PIN_LAYER_MIN_WIDTH_PX,
+      ),
+    [mapped, boxWidth],
+  );
   const [viewportOverride, setViewportOverride] = useState<MapViewport | null>(null);
-  const viewport = viewportOverride ?? initialFit;
+  const viewport = viewportOverride ?? fit;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedProject = useMemo(
@@ -224,7 +213,6 @@ export function ProjectsMap({
     [mapped, selectedId],
   );
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const panRef = useRef<{
     active: boolean;
     startX: number;
@@ -245,25 +233,10 @@ export function ProjectsMap({
   const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
     const pan = panRef.current;
     if (!pan?.active) return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    const widthPx = rect?.width || MAP_WIDTH;
-    const heightPx = rect?.height || MAP_HEIGHT;
-    const dx = event.clientX - pan.startX;
-    const dy = event.clientY - pan.startY;
-    const degreesPerScreenLng = 64 / pan.startViewport.zoom;
-    const cosLat = Math.max(0.35, Math.cos((pan.startViewport.centerLat * Math.PI) / 180));
-    const degreesPerScreenLat = degreesPerScreenLng * (MAP_HEIGHT / MAP_WIDTH) * cosLat;
-    const nextLng = clamp(
-      pan.startViewport.centerLng - (dx / widthPx) * degreesPerScreenLng,
-      -180,
-      180,
+    const width = containerRef.current?.getBoundingClientRect().width || PIN_LAYER_MIN_WIDTH_PX;
+    setViewportOverride(
+      panViewport(pan.startViewport, event.clientX - pan.startX, event.clientY - pan.startY, width),
     );
-    const nextLat = clamp(
-      pan.startViewport.centerLat + (dy / heightPx) * degreesPerScreenLat,
-      -80,
-      80,
-    );
-    setViewportOverride({ ...pan.startViewport, centerLat: nextLat, centerLng: nextLng });
   };
 
   const handlePointerUp = () => {
@@ -272,14 +245,14 @@ export function ProjectsMap({
 
   const zoomBy = (factor: number) => {
     setViewportOverride((prev) => {
-      const base = prev ?? initialFit;
+      const base = prev ?? fit;
       const nextZoom = clamp(Math.round(base.zoom * factor * 10) / 10, MIN_ZOOM, MAX_ZOOM);
       return { ...base, zoom: nextZoom };
     });
   };
 
   const fitToProjects = () => {
-    setViewportOverride(computeFitViewport(mapped));
+    setViewportOverride(null);
   };
 
   // Compute visible graticule lines (every 5° when zoomed in, 15° when zoomed out)
@@ -305,7 +278,8 @@ export function ProjectsMap({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
-          className="h-[460px] w-full cursor-grab bg-background/70 active:cursor-grabbing"
+          className="w-full cursor-grab bg-background/70 active:cursor-grabbing"
+          style={{ height: MAP_BOX_HEIGHT_PX }}
         >
           {/* Graticule grid lines */}
           <g className="stroke-border/60" strokeWidth={0.75}>
@@ -359,37 +333,48 @@ export function ProjectsMap({
           </g>
         </svg>
 
-        {/* HTML overlay pins for crisp keyboard focus & accessible click targets */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {mapped.map((project) => {
-            const pt = projectPoint(
-              project.location.latitude!,
-              project.location.longitude!,
-              viewport,
-            );
-            const leftPct = (pt.x / MAP_WIDTH) * 100;
-            const topPct = (pt.y / MAP_HEIGHT) * 100;
-            if (leftPct < -5 || leftPct > 105 || topPct < -5 || topPct > 105) return null;
-            const isSelected = selectedProject?.id === project.id;
-            return (
-              <button
-                key={project.id}
-                type="button"
-                aria-label={`${project.name} (${project.code})`}
-                aria-pressed={isSelected}
-                onClick={() => setSelectedId(isSelected ? null : project.id)}
-                style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                className={cn(
-                  'pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full px-2 py-1 text-2xs font-semibold shadow-sm transition-transform hover:scale-105',
-                  pinColorClasses(project.attributes.status, isSelected),
-                  FOCUS_OUTLINE_CLASSES,
-                )}
-              >
-                <MapPin className="size-3 shrink-0" aria-hidden="true" />
-                <span className="font-mono">{project.code}</span>
-              </button>
-            );
-          })}
+        {/* HTML pins for keyboard focus and accessible click targets. The layer is the viewBox
+            rectangle scaled and centred the way `xMidYMid slice` draws it, so a pin at x / 800 and
+            y / 500 of the layer sits on its drawn point at every width. overflow-clip, not
+            overflow-hidden: focusing a pin must not scroll the layer away from the drawing. */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 overflow-clip"
+          style={{ height: MAP_BOX_HEIGHT_PX }}
+        >
+          <div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+            style={PIN_LAYER_STYLE}
+          >
+            {mapped.map((project) => {
+              const pt = projectPoint(
+                project.location.latitude!,
+                project.location.longitude!,
+                viewport,
+              );
+              // A point drawn outside the box gets no pin, so Tab never lands on a hidden pin.
+              if (!isDrawnInBox(pt, boxWidth ?? PIN_LAYER_MIN_WIDTH_PX)) return null;
+              const { left, top } = pinPercent(pt);
+              const isSelected = selectedProject?.id === project.id;
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  aria-label={`${project.name} (${project.code})`}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedId(isSelected ? null : project.id)}
+                  style={{ left: `${left}%`, top: `${top}%` }}
+                  className={cn(
+                    'pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full px-2 py-1 text-2xs font-semibold shadow-sm transition-transform hover:scale-105',
+                    pinColorClasses(project.attributes.status, isSelected),
+                    FOCUS_OUTLINE_CLASSES,
+                  )}
+                >
+                  <MapPin className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="font-mono">{project.code}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Zoom & Fit controls */}
