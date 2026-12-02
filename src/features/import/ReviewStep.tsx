@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import type { ImportReport, TextEncodingName } from '@/data/types';
+import type { ImportReport, ISODate, TextEncodingName } from '@/data/types';
 import { copyDetailsText } from '@/features/import/copy-details';
 import { BLOCKED_ERRORS_MESSAGE, formatDisplayName } from '@/features/import/import-schema';
 import { ReportView } from '@/features/import/ReportView';
@@ -23,6 +23,7 @@ export interface AnalyzedProjectRow {
   report: ImportReport;
   firstActivities: string[];
   initialStatusSource: ImportReport['statusDate']['source'];
+  initialStatusDate: ISODate | null;
 }
 
 export interface ReviewStepProps {

@@ -2,9 +2,12 @@ import type {
   ImportDateFormat,
   ImportField,
   ImportFormat,
+  ImportReport,
+  ISODate,
   TableMapping,
   TextEncodingName,
 } from '@/data/types';
+import { isIsoDate } from '@/features/files/details-schema';
 
 /** All table import fields in the order spec §6.4 shows them. */
 export const IMPORT_FIELD_ORDER: readonly ImportField[] = [
@@ -310,6 +313,47 @@ export const ISSUE_GROUP_TITLES: Readonly<Record<string, string>> = {
   CONSTRAINT_UNSUPPORTED: 'Unsupported constraints',
   TEXT_TRUNCATED: 'Shortened text',
 };
+
+/**
+ * The status date the Review checks run against (§5.1 step 5, D37): the date the schedule will
+ * get, which is the field's value, or the project's when the field is empty. An unedited field
+ * holds the file's own date (or earliest start), so it passes `null` and the reader uses that
+ * date; only a file without a status date takes the project's.
+ */
+export function statusDateForChecks(input: {
+  edited: boolean;
+  fieldValue: string;
+  initialStatusSource: ImportReport['statusDate']['source'];
+  projectStatusDate: ISODate | null;
+}): ISODate | null {
+  if (input.edited) {
+    if (input.fieldValue === '') return input.projectStatusDate;
+    return isIsoDate(input.fieldValue) ? input.fieldValue : null;
+  }
+  return input.initialStatusSource === 'none' ? input.projectStatusDate : null;
+}
+
+/**
+ * The Status date field that matches a row's report, the inverse of `statusDateForChecks`
+ * (§5.1 step 5, D37). A failed Review re-check puts the field back to it, so the field, the stored
+ * checks and the mapping agree again. A user date shows as edited, except the project's date for
+ * a file without one, which is the empty default; a file date or earliest start is the unedited
+ * default.
+ */
+export function statusDateFieldForReport(input: {
+  reportStatusDate: ImportReport['statusDate'];
+  initialStatusSource: ImportReport['statusDate']['source'];
+  projectStatusDate: ISODate | null;
+}): { value: string; edited: boolean } {
+  const { date, source } = input.reportStatusDate;
+  if (source === 'user' && date !== null) {
+    if (input.initialStatusSource === 'none' && date === input.projectStatusDate) {
+      return { value: '', edited: false };
+    }
+    return { value: date, edited: true };
+  }
+  return { value: date ?? '', edited: false };
+}
 
 export function activityCodeFieldLabel(field: string | null): string {
   if (field === null || field === 'UID') return 'Unique ID';

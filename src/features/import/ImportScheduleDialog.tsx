@@ -25,6 +25,8 @@ import {
   CHOOSE_SCHEDULE_MESSAGE,
   formatDisplayName,
   IMPORT_FIELD_ORDER,
+  statusDateFieldForReport,
+  statusDateForChecks,
   type ColumnErrorKey,
 } from '@/features/import/import-schema';
 import { ReviewStep, type AnalyzedProjectRow } from '@/features/import/ReviewStep';
@@ -39,6 +41,7 @@ import { useCurrentContext } from '@/hooks/useCurrentContext';
 import {
   packSnapshot,
   useImportParser,
+  type AnalyzeOutcome,
   type ImportModel,
   type InspectOutcome,
   type TablePreview,
@@ -337,7 +340,7 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
     });
     setScheduleName(defaultName);
     setScheduleCode(defaultCode);
-    setStatusDate(row.initialStatusSource === 'none' ? '' : (row.report.statusDate.date ?? ''));
+    setStatusDate(row.initialStatusSource === 'none' ? '' : (row.initialStatusDate ?? ''));
   }
 
   function handleFileChange(nextFile: File | null): void {
@@ -552,6 +555,7 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
             report: outcome.report,
             firstActivities: outcome.model.activities.slice(0, 5).map((a) => a.name),
             initialStatusSource: outcome.report.statusDate.source,
+            initialStatusDate: outcome.report.statusDate.date,
           });
         }
       } else {
@@ -577,6 +581,7 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
           report: outcome.report,
           firstActivities: outcome.model.activities.slice(0, 5).map((a) => a.name),
           initialStatusSource: outcome.report.statusDate.source,
+          initialStatusDate: outcome.report.statusDate.date,
         });
       }
 
@@ -593,14 +598,17 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
       // When the file has no status date and the project has one, run the checks against the
       // project's status date so the stored checks match the schedule (D37) while keeping the
       // Status date field empty and its "Not in the file…" hint.
-      if (
-        chosenRow !== null &&
-        chosenRow.initialStatusSource === 'none' &&
-        selectedProject?.statusDate != null
-      ) {
-        const rechecked = await parser.analyze(nextMapping, {
-          statusDate: selectedProject.statusDate,
-        });
+      const recheckDate =
+        chosenRow === null
+          ? null
+          : statusDateForChecks({
+              edited: false,
+              fieldValue: '',
+              initialStatusSource: chosenRow.initialStatusSource,
+              projectStatusDate: selectedProject?.statusDate ?? null,
+            });
+      if (chosenRow !== null && recheckDate !== null) {
+        const rechecked = await parser.analyze(nextMapping, { statusDate: recheckDate });
         if (analyzeSeqRef.current !== seq) return;
         if (rechecked.kind === 'analyzed') {
           nextModels.set(chosenRow.project.id, rechecked.model);
@@ -622,24 +630,118 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
     }
   }
 
+  /**
+   * The only path for Review re-checks (§5.1 step 5, D37). `analyzing` is the pending flag that
+   * holds Import. The mapping, reports and models are applied together, only after every
+   * requested row has answered under the current sequence number; a refusal or a failure applies
+   * nothing, so the mapping, report and model always come from one `analyze` answer. A newer
+   * change, Back or another file moves the sequence number on, so a late answer changes nothing.
+   *
+   * The handlers change the Status date field (and a row switch its defaults) before the answer.
+   * A refusal or a failure therefore puts the field back to the date the selected row's current
+   * report was checked with (D37), so the field, the stored checks and the mapping agree again.
+   */
+  function recheckRows(request: {
+    mapping: ImportMapping;
+    rows: ReadonlyArray<{ id: string; statusDate: ISODate | null }>;
+    selectedId: string;
+    renameProjects?: boolean;
+  }): void {
+    const isXer = inspected?.kind === 'schedule' && inspected.format === 'xer';
+    const selectedRow = projectRows.find((row) => row.project.id === request.selectedId) ?? null;
+    const checkedField =
+      selectedRow === null
+        ? null
+        : statusDateFieldForReport({
+            reportStatusDate: selectedRow.report.statusDate,
+            initialStatusSource: selectedRow.initialStatusSource,
+            projectStatusDate: selectedProject?.statusDate ?? null,
+          });
+    const restoreCheckedField = (): void => {
+      if (checkedField === null) return;
+      setStatusDate(checkedField.value);
+      setStatusDateEdited(checkedField.edited);
+      setStatusDateError(undefined);
+    };
+    analyzeSeqRef.current += 1;
+    const seq = analyzeSeqRef.current;
+    setAnalyzing(true);
+    void (async () => {
+      try {
+        const answers = new Map<string, Extract<AnalyzeOutcome, { kind: 'analyzed' }>>();
+        for (const target of request.rows) {
+          const outcome = await parser.analyze(
+            isXer ? { ...request.mapping, sourceProjectId: target.id } : request.mapping,
+            { statusDate: target.statusDate },
+          );
+          // A newer change owns the pending state.
+          if (analyzeSeqRef.current !== seq) return;
+          if (outcome.kind !== 'analyzed') {
+            // The mapping, reports and models stay unchanged; the field goes back to them.
+            restoreCheckedField();
+            setAnalyzing(false);
+            toast.error(outcome.message);
+            return;
+          }
+          answers.set(target.id, outcome);
+        }
+        for (const [id, answer] of answers) modelsRef.current.set(id, answer.model);
+        setProjectRows((rows) =>
+          rows.map((row) => {
+            const answer = answers.get(row.project.id);
+            if (answer === undefined) return row;
+            return {
+              ...row,
+              project: request.renameProjects
+                ? { ...row.project, name: answer.report.sourceProject.name ?? row.project.name }
+                : row.project,
+              report: answer.report,
+              firstActivities: answer.model.activities.slice(0, 5).map((a) => a.name),
+            };
+          }),
+        );
+        setMapping(request.mapping);
+        setAnalyzing(false);
+        if (answers.get(request.selectedId)?.report.issueTotals.error === 0) setImportAlert(null);
+      } catch (error) {
+        if (analyzeSeqRef.current !== seq) return;
+        restoreCheckedField();
+        setAnalyzing(false);
+        if (!isCancelledError(error)) toast.error(clientErrorMessage(error));
+      }
+    })();
+  }
+
   function handleSelectProject(nextId: string): void {
+    if (submittingRef.current) return;
     if (file === null || mapping === null) return;
     const row = projectRows.find((item) => item.project.id === nextId) ?? null;
     if (row === null || row.report.issueTotals.error > 0) return;
+    const isXer = inspected?.kind === 'schedule' && inspected.format === 'xer';
+    const projectStatusDate = selectedProject?.statusDate ?? null;
     setSelectedProjectId(nextId);
-    if (inspected?.kind === 'schedule' && inspected.format === 'xer') {
-      setMapping({ ...mapping, sourceProjectId: nextId });
-    }
     applyRowDefaults(row, file);
-  }
-
-  function currentAnalyzeStatusDate(edited: boolean, fieldValue: string): ISODate | null {
-    if (!edited) return null;
-    if (fieldValue === '') return selectedProject?.statusDate ?? null;
-    return isIsoDate(fieldValue) ? fieldValue : null;
+    // Always re-check the chosen row: a report made with an earlier edited date goes back to
+    // the row's default date, and a row without a file status date gets the project's (D37).
+    recheckRows({
+      mapping: isXer ? { ...mapping, sourceProjectId: nextId } : mapping,
+      rows: [
+        {
+          id: nextId,
+          statusDate: statusDateForChecks({
+            edited: false,
+            fieldValue: '',
+            initialStatusSource: row.initialStatusSource,
+            projectStatusDate,
+          }),
+        },
+      ],
+      selectedId: nextId,
+    });
   }
 
   function handleStatusDateChange(value: string): void {
+    if (submittingRef.current) return;
     setStatusDate(value);
     setStatusDateError(undefined);
     setStatusDateEdited(true);
@@ -651,102 +753,68 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
       inspected?.kind === 'schedule' && inspected.format === 'xer'
         ? { ...mapping, sourceProjectId: targetId }
         : mapping;
-    const effectiveDate: ISODate | null =
-      value === '' ? (selectedProject?.statusDate ?? null) : value;
-
-    analyzeSeqRef.current += 1;
-    const seq = analyzeSeqRef.current;
-    void parser.analyze(rowMapping, { statusDate: effectiveDate }).then(
-      (outcome) => {
-        if (analyzeSeqRef.current !== seq || outcome.kind !== 'analyzed') return;
-        modelsRef.current.set(targetId, outcome.model);
-        setProjectRows((rows) =>
-          rows.map((row) =>
-            row.project.id === targetId ? { ...row, report: outcome.report } : row,
-          ),
-        );
-        if (outcome.report.issueTotals.error === 0) setImportAlert(null);
-      },
-      (error: unknown) => {
-        if (analyzeSeqRef.current !== seq || isCancelledError(error)) return;
-        toast.error(clientErrorMessage(error));
-      },
-    );
+    recheckRows({
+      mapping: rowMapping,
+      rows: [
+        {
+          id: targetId,
+          statusDate: statusDateForChecks({
+            edited: true,
+            fieldValue: value,
+            initialStatusSource: activeRow.initialStatusSource,
+            projectStatusDate: selectedProject?.statusDate ?? null,
+          }),
+        },
+      ],
+      selectedId: targetId,
+    });
   }
 
   function handleActivityCodeFieldChange(field: string): void {
+    if (submittingRef.current) return;
     if (mapping === null || activeRow === null) return;
-    const nextMapping: ImportMapping = { ...mapping, activityCodeField: field };
-    const targetId = activeRow.project.id;
-    setMapping(nextMapping);
-    analyzeSeqRef.current += 1;
-    const seq = analyzeSeqRef.current;
-    const statusDateOption = currentAnalyzeStatusDate(statusDateEdited, statusDate);
-
-    void parser.analyze(nextMapping, { statusDate: statusDateOption }).then(
-      (outcome) => {
-        if (analyzeSeqRef.current !== seq || outcome.kind !== 'analyzed') return;
-        modelsRef.current.set(targetId, outcome.model);
-        setProjectRows((rows) =>
-          rows.map((row) =>
-            row.project.id === targetId
-              ? {
-                  ...row,
-                  report: outcome.report,
-                  firstActivities: outcome.model.activities.slice(0, 5).map((a) => a.name),
-                }
-              : row,
-          ),
-        );
-        if (outcome.report.issueTotals.error === 0) setImportAlert(null);
-      },
-      (error: unknown) => {
-        if (analyzeSeqRef.current !== seq || isCancelledError(error)) return;
-        toast.error(clientErrorMessage(error));
-      },
-    );
+    recheckRows({
+      mapping: { ...mapping, activityCodeField: field },
+      rows: [
+        {
+          id: activeRow.project.id,
+          statusDate: statusDateForChecks({
+            edited: statusDateEdited,
+            fieldValue: statusDate,
+            initialStatusSource: activeRow.initialStatusSource,
+            projectStatusDate: selectedProject?.statusDate ?? null,
+          }),
+        },
+      ],
+      selectedId: activeRow.project.id,
+    });
   }
 
   function handleReviewEncodingChange(encoding: TextEncodingName): void {
-    if (mapping === null || inspected?.kind !== 'schedule' || inspected.format !== 'xer') return;
-    const nextMapping: ImportMapping = { ...mapping, encoding };
-    const rowsSnapshot = projectRows;
-    const activeId = selectedProjectId;
-    const activeDateOption = currentAnalyzeStatusDate(statusDateEdited, statusDate);
-    setMapping(nextMapping);
-
-    analyzeSeqRef.current += 1;
-    const seq = analyzeSeqRef.current;
-
-    void (async () => {
-      try {
-        const updated: AnalyzedProjectRow[] = [];
-        const nextModels = new Map(modelsRef.current);
-        for (const row of rowsSnapshot) {
-          const outcome = await parser.analyze(
-            { ...nextMapping, sourceProjectId: row.project.id },
-            { statusDate: row.project.id === activeId ? activeDateOption : null },
-          );
-          if (analyzeSeqRef.current !== seq) return;
-          if (outcome.kind !== 'analyzed') return;
-          nextModels.set(row.project.id, outcome.model);
-          updated.push({
-            ...row,
-            project: {
-              ...row.project,
-              name: outcome.report.sourceProject.name ?? row.project.name,
-            },
-            report: outcome.report,
-            firstActivities: outcome.model.activities.slice(0, 5).map((a) => a.name),
-          });
-        }
-        modelsRef.current = nextModels;
-        setProjectRows(updated);
-      } catch (error) {
-        if (analyzeSeqRef.current !== seq || isCancelledError(error)) return;
-        toast.error(clientErrorMessage(error));
-      }
-    })();
+    if (submittingRef.current) return;
+    if (mapping === null || activeRow === null) return;
+    if (inspected?.kind !== 'schedule' || inspected.format !== 'xer') return;
+    const projectStatusDate = selectedProject?.statusDate ?? null;
+    const activeId = activeRow.project.id;
+    // Rows other than the chosen one keep `null`, as in `enterReview`; they get their D37 date
+    // when chosen.
+    recheckRows({
+      mapping: { ...mapping, encoding, sourceProjectId: activeId },
+      rows: projectRows.map((row) => ({
+        id: row.project.id,
+        statusDate:
+          row.project.id === activeId
+            ? statusDateForChecks({
+                edited: statusDateEdited,
+                fieldValue: statusDate,
+                initialStatusSource: row.initialStatusSource,
+                projectStatusDate,
+              })
+            : null,
+      })),
+      selectedId: activeId,
+      renameProjects: true,
+    });
   }
 
   function handleFileNext(): void {
@@ -947,7 +1015,8 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
               <Button
                 type="button"
                 variant="secondary"
-                disabled={analyzing || importing}
+                // On Review, Back leaves a pending re-check (handleBack drops its answer).
+                disabled={step === 'review' ? importing : analyzing || importing}
                 onClick={handleBack}
               >
                 Back
@@ -967,8 +1036,10 @@ export function ImportScheduleDialog({ projectId }: { projectId?: ID }): ReactEl
             )}
             {step === 'review' && (
               <Button type="submit" disabled={analyzing || importing}>
-                {importing && <Loader2 className="animate-spin" aria-hidden="true" />}
-                {importing ? 'Importing…' : 'Import'}
+                {(analyzing || importing) && (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                )}
+                {importing ? 'Importing…' : analyzing ? 'Checking…' : 'Import'}
               </Button>
             )}
           </>
