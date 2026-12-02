@@ -145,7 +145,7 @@ export interface ProfileRuleOverrides {
   completedLateDates?: 'keep_actuals' | 'recalculate';
   ssLagFromInProgress?: 'remaining_from_actual_start' | 'from_start';
   completedPredLag?: 'unelapsed_only' | 'full';
-  totalFloatFormula?: 'finish_float' | 'min_start_finish';
+  totalFloatFormula?: 'finish_float' | 'min_start_finish' | 'start_float'; // 'start_float' from a P6 file (D14)
   freeFloatFloorZero?: boolean;
   finishMilestoneOnPredFinish?: boolean;
   alapBehavior?: 'within_free_float' | 'to_late_dates';
@@ -166,6 +166,7 @@ export interface ScheduleSettings {
   statusDate: WallClock | null; // date synced with schedules.status_date; time kept when present
   defaultCalendarId: string;
   autoCalculate: boolean; // default false (manual F5)
+  sourceNotes?: ScheduleSourceNote[]; // P6 options calculated differently, noted at import (D14); absent when none
 }
 
 export interface ScheduleCalendar {
@@ -402,7 +403,7 @@ Every behavioural difference between P6, MS Project and our default profile is e
 | `completedLateDates` | `'keep_actuals'` | `'recalculate'` | `'keep_actuals'` |
 | `ssLagFromInProgress` | `'remaining_from_actual_start'` | `'from_start'` | `'remaining_from_actual_start'` |
 | `completedPredLag` | `'unelapsed_only'` | `'full'` | `'unelapsed_only'` |
-| `totalFloatFormula` | `'finish_float'` (`LF - EF`) | `'min_start_finish'` | `'finish_float'` |
+| `totalFloatFormula` | `'finish_float'` (`LF - EF`) | `'min_start_finish'` | `'finish_float'` (`'start_float'`, `LS - ES` from the remaining early start, only as an override from a P6 file, D14) |
 | `freeFloatFloorZero` | `true` | `false` | `true` |
 | `finishMilestoneOnPredFinish` | `false` | `true` | `false` |
 | `alapBehavior` | `'within_free_float'` | `'to_late_dates'` | `'within_free_float'` |
@@ -625,3 +626,4 @@ TDD throughout: failing test first on every task.
 | D14 | **Owner decision 2026-11-24:** XER scheduling options are read from the file (the project's `SCHEDOPTIONS` row, else `PROJECT`): total float type (start, finish or smallest), open ends critical, SS lags from early start, use expected finish, critical path definition (total float or longest path) and its threshold; they map to the document's rule overrides and `criticalDefinition` / `criticalThresholdMinutes`. P6's "Actual Dates" progress mode, which the engine doesn't have, is calculated as Retained logic and the document notes the substitution. The P3 reader keeps the extra fields as an additive change (P3 D44) | Imported P6 schedules otherwise calculate with fixed profile values instead of the file's own settings |
 | D15 | **Owner decision 2026-11-26:** Under the `default` profile an ALAP activity is delayed only within its free float, as the §5.1 table and the code say; §5.4's "late dates (MSP/default)" was a slip and now reads "(P6 and default) … (MSP)" | The 2026-11-23 review found §5.1 and §5.4 contradicting each other |
 | D16 | **Owner decision 2026-11-26:** When the edit lock is lost the editor first takes it back by itself if nobody else holds it (an expired lock, or one an owner force-released that nobody took), then retries the save once at the same revision. If another user holds it, the banner offers **"Download your changes"**, which saves the unsaved document as `{schedule name} - unsaved changes.json` (plain JSON; the app can't load it back yet). The R2/R5 copy becomes "Your edit lock expired. Download your changes or reload the schedule." | The spec told users to copy their changes, but nothing let them do so, and the client never took back its own expired lock |
+| D17 | **Owner decision 2026-12-01:** A save refused because the schedule was changed elsewhere (also right after the editor took its expired lock back) gives the lock back and shows the banner "This schedule was changed elsewhere. Download your changes or reload the schedule." with the same "Download your changes" button as D16; the unsaved edits stay in memory until the user downloads, discards or reloads. A lock taken back by the heartbeat that finds a newer saved revision does the same | The review of fix task F6 found that the edits could otherwise be lost with no way to keep them |

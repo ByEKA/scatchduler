@@ -4,7 +4,7 @@ Written 2026-10-18 and updated on 2026-11-05 on the second computer. Phase 1 is 
 
 ## Where things stand
 
-- **2026-11-26:** Phase 3 core, Phase 4 core, Phase 4 later and Phase 3 deferred are merged on `main` (PRs #1–#6). The review of those PRs (2026-11-24) confirmed 16 bugs; the owner's answers are P4 core D11–D16, P4 later D5 and P3 core D70. The fixes are planned in `docs/superpowers/plans/2026-11-26-p4-review-fixes.md` (tasks F1–F10, run in the order its table gives); the review's minor findings are under "Open items from the review of PRs #1–#6" below. Next: run that plan, then the Phase 5 spec and the work to make the app ready for real use. The paragraphs below are the earlier history.
+- **2026-12-02:** Phase 3 core, Phase 4 core, Phase 4 later and Phase 3 deferred are merged on `main`. The review of PRs #1–#6 (2026-11-24) confirmed 16 bugs; all are fixed by `docs/superpowers/plans/2026-11-26-p4-review-fixes.md` (F1–F10, last commit `47c73e3`), with the owner's decisions P4 core D11–D17, P4 later D5 and P3 core D70. Results: P4 core verification notes, "Review fixes". Open follow-ups are below. Next: a pilot-readiness plan (export, PDF print, calendar editor, filters, production rollout) and the Phase 5 spec (including the owner's S-curve / float-distribution idea of 2026-12-01). The paragraphs below are the earlier history.
 - Branch: `main` everywhere. On 2026-11-05 the owner made `main` GitHub's default branch and deleted `master` (P2 spec D20). On another computer whose clone still has `master`: `git branch -m master main`, `git fetch origin --prune`, `git branch -u origin/main main`, `git remote set-head origin -a`.
 - The branch holds Phase 1: 20 plan tasks, one commit each, plus fix and docs commits. `v0.1.0` is the commit `docs: record the phase 1 browser checks`.
 - Checks at that commit: `npm run check` passes (257 unit tests, `Contrast OK: 37 checks passed`, lint 0 errors and 13 react-refresh warnings), `npm run test:e2e` gives `12 passed`, and `npm run build` succeeds.
@@ -209,7 +209,27 @@ Minor findings of the review of the merged PRs #1–#6 that the fix plan (`docs/
 | Oracle 2026-11-26 | Low P6 match on some sample files | Before the fixes 12 of 73 sample XER files matched P6's early start on fewer than half of their activities (overall es 75.3 %, tf 81.5 %). Several match total float fully while dates don't, which suggests file dates computed at another data date. After the fix plan, diagnose them with anonymous per-cause counts (stale file dates, calendars, constraints, progress). |
 | Oracle 2026-11-26 | SS lag rule (`sched_lag_early_start_flag`) | Every sample file says `Y`. On 56 SS links from an in-progress predecessor, P6's stored successor start equals the engine's rule (lag from the actual start, floored at the status date) in 23 cases, "status date + full lag" in 2, and neither in 30. `ssLagFromInProgress` stays unread until the 30 are explained. |
 | Fix plan F6 | Downloaded unsaved changes can't be loaded back | D16's "Download your changes" saves plain JSON; add a restore path (open a downloaded document as a new revision after a check) when there is demand. |
-| Fix plan F8 | "Fit to projects" ignores the map cropping below 736 px | At a 390 px viewport some fitted projects end up off-screen (and so have no pin). Making Fit width-aware also moves the desktop starting zoom from 7.0 to about 6.0; F8's e2e off-screen case then needs another project. |
+
+## Follow-ups from the fix plan (2026-11-26 – 12-02)
+
+Minor findings of the task reviews that the plan left open. None loses saved data.
+
+| From | Item | What to do |
+|---|---|---|
+| F2 | LOE-to-LOE chains | The LOE post-pass can read a later LOE's placeholder dates (non-LOE dates are unaffected). Place LOEs in dependency order among themselves. |
+| F2 | Engine budget test covers no ALAP or LOE | `budget.test.ts` never takes the ALAP re-run path (probe: 50k with 5k ALAP ≈ 350 ms). Add ALAP and LOE activities to its generator. The 10k budget (300 ms) also failed once at 341 ms under parallel load: wall-clock budgets are flaky on a busy machine. |
+| F2 | Drivers after ALAP; LOE leads | An ALAP-delayed task keeps its early driver in the UI; a lead from an LOE no longer raises `TRUNCATED_LEAD` (untested). |
+| F3 | Relationship free float in days | The Relationships tab formats relationship free float (on the predecessor's calendar) with the selected activity's hours per day; wrong in days when the calendars differ. |
+| F3 | Rollups of old saves | The editor seeds WBS rollups from the stored summary, so a schedule saved before F3 can show a WBS critical flag from completed work until the first rollup returns. |
+| F3 | Small engine items | The `forwardLinkBound` comment is wrong for in-progress successors without a status date (their driver link shows not driving); no test pins "links into completed successors never drive". |
+| F10 | As imported criticality | As imported mode decides criticality by total float even for files whose critical path type is longest path (the ImportModel has no imported longest-path flag). |
+| F4 | Details % draft | Ctrl+S or F5 while a % complete draft is being typed saves or calculates without it (the draft commits on blur); the Gantt drop's "keeps the % type" is tested only at helper level. |
+| F5 | Dragging in-progress and fractional bars | Drag and resize use the original duration for in-progress bars (commit original = remaining); the resize preview keeps the finish's time of day, so fractional-day bars or uneven calendars can differ from Calculate; an activity flagged elapsed on an 8 h calendar shows its grid duration in 8 h days. |
+| F7 | Codec and R11 tests | Codec tests don't pin "the Blob is measured before it is read" or a subarray input; pgTAP 13 doesn't pin that restoring an archived schedule stays allowed under another user's lock. |
+| F6 | Inline query key | `useScheduleDocument`'s prepare query uses an inline key, against CLAUDE.md rule 4 (since `048dd02`). |
+| F8 | Card of a hidden pin | A selected project's card stays open when resizing filters out its pin. |
+| F9 | Cleared date on a file-dated row | After a failed import re-check, a row whose file has a date but whose field the user cleared (so the project date applies) gets the project date back as an edited value: the checks match, but the schedule would store that date instead of null. |
+| Oracle | Low P6 match on some sample files | 12 of 73 sample XER files match P6's early start on fewer than half of their activities; diagnose with anonymous per-cause counts. |
 
 ## Owner tasks
 
