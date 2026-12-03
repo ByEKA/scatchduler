@@ -219,7 +219,7 @@ describe('activityDisplayDates', () => {
         imported,
       ),
     ).toEqual({ start: '2026-02-03T08:00', finish: '2026-02-09T17:00' });
-    // Calculated mode, never calculated: imported early dates, then planned, then nothing
+    // Calculated mode, never calculated: imported early dates, then planned, then actual dates, then nothing
     expect(activityDisplayDates(base, imported)).toEqual({
       start: '2026-02-03T08:00',
       finish: '2026-02-09T17:00',
@@ -229,6 +229,21 @@ describe('activityDisplayDates', () => {
       finish: '2026-02-06T17:00',
     });
     expect(activityDisplayDates(base, fresh)).toEqual({ start: null, finish: null });
+    // Imported dates win over actual dates
+    expect(activityDisplayDates(base, { ...imported, actualStart: '2026-01-02T08:00' }).start).toBe(
+      '2026-02-03T08:00',
+    );
+    // Nothing calculated or imported: the actual dates, as the grid and Gantt show them
+    const started = makeActivity({
+      id: 's',
+      code: 'S',
+      status: 'in_progress',
+      actualStart: '2026-01-06T08:00',
+    });
+    expect(activityDisplayDates(base, started)).toEqual({
+      start: '2026-01-06T08:00',
+      finish: null,
+    });
   });
 });
 

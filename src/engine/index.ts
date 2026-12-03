@@ -11,7 +11,7 @@ import { traceDrivingPath } from '@/engine/driving';
 import { buildGraph } from '@/engine/graph';
 import { createBlankDocument, fromImportModel, type ImportModel } from '@/engine/materialize';
 import { resolveRules, type ResolvedRules } from '@/engine/profiles';
-import { rollup } from '@/engine/rollup';
+import { rollup, rollupAll } from '@/engine/rollup';
 import { toWallClock } from '@/engine/time';
 
 export { createBlankDocument, fromImportModel, resolveRules, rollup, traceDrivingPath };
@@ -20,7 +20,8 @@ export type { ImportModel, ResolvedRules };
 /**
  * Pure CPM schedule solver facade (spec §5.1–§5.5).
  * Compiles calendars, checks acyclicity, runs forward/backward/ALAP/LOE passes, computes floats,
- * criticality, driving links and bottom-up WBS rollups.
+ * criticality, driving links, bottom-up WBS rollups and the project rollup, and records the status
+ * date it used (spec §5.1).
  */
 export function solve(
   document: ScheduleDocument,
@@ -74,7 +75,7 @@ export function solve(
       ? document
       : { ...document, settings: { ...document.settings, displayMode: 'calculated' } };
 
-  const wbsRollups = rollup(calculatedDoc, partialSummary);
+  const { wbs: wbsRollups, project: projectTotal } = rollupAll(calculatedDoc, partialSummary);
   const durationMs = performance.now() - startedAt;
 
   return {
@@ -83,6 +84,8 @@ export function solve(
       ...partialSummary,
       durationMs,
       wbsRollups,
+      statusDate: document.settings.statusDate,
+      projectRollup: projectTotal,
     },
   };
 }

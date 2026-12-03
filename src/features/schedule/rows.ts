@@ -1,3 +1,4 @@
+import { activityDisplayDates } from '@/data/schedule-dates';
 import type {
   ActivityType,
   ComputedScheduleSummary,
@@ -124,32 +125,25 @@ export function buildVisibleRows(
 
   const rows: VisibleRow[] = [];
   const useCalculated = document.settings.displayMode === 'calculated' && summary !== null;
+  // The shown dates follow `summary`, which the caller may pass apart from `document.computed`.
+  const datesDocument: ScheduleDocument =
+    summary === document.computed ? document : { ...document, computed: summary };
 
   const pushActivity = (act: ScheduleActivity, depth: number, parentWbsId: string | null) => {
     const cal = calendarsById.get(act.calendarId) ?? defaultCal;
     const hoursPerDay = cal?.hoursPerDay ?? defaultHoursPerDay;
     const computed = useCalculated ? summary.activities[act.id] : undefined;
+    const { start, finish } = activityDisplayDates(datesDocument, act);
 
-    let start: WallClock | null;
-    let finish: WallClock | null;
     let totalFloat: number | null;
     let isCritical: boolean;
     let isNearCritical: boolean;
 
     if (computed !== undefined) {
-      start = computed.earlyStart;
-      finish = computed.earlyFinish;
       totalFloat = computed.totalFloat;
       isCritical = computed.isCritical;
       isNearCritical = computed.isNearCritical;
     } else {
-      start =
-        act.sourceDates?.early.start ?? act.sourceDates?.planned.start ?? act.actualStart ?? null;
-      finish =
-        act.sourceDates?.early.finish ??
-        act.sourceDates?.planned.finish ??
-        act.actualFinish ??
-        null;
       totalFloat = act.sourceDates?.totalFloat ?? null;
       // D11: a completed activity is never critical or near-critical.
       const completed = act.status === 'completed';

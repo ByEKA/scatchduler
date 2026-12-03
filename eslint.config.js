@@ -58,6 +58,7 @@ const PURE_IMPORT_PATTERN = {
     '@/pages/*',
     '@/data/*',
     '!@/data/types',
+    '!@/data/schedule-dates',
   ],
   message: PURE_IMPORT_MESSAGE,
 };
@@ -84,6 +85,7 @@ const PURE_ENGINE_COMMON_GROUPS = [
   '@/data/*',
   '!@/data/types',
   '!@/data/schedule-types',
+  '!@/data/schedule-dates',
 ];
 const PURE_ENGINE_PATTERN = {
   group: [...PURE_ENGINE_COMMON_GROUPS, '@/import', '@/import/*'],
@@ -212,6 +214,21 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         { patterns: [PARSER_LIBRARY_SUBPATHS], paths: PARSER_LIBRARY_PATHS },
+      ],
+    },
+  },
+  {
+    // Release 1 spec §5.1: the engine and the import reader load this module at runtime, so it
+    // stays as pure as they are.
+    files: ['src/data/schedule-dates.ts'],
+    rules: {
+      'no-restricted-globals': ENGINE_RESTRICTED_GLOBALS,
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [PURE_ENGINE_PATTERN, RELATIVE_ADAPTER_PATTERN, PARSER_LIBRARY_SUBPATHS],
+          paths: [...ENGINE_DATA_TYPES_ONLY, ...PARSER_LIBRARY_PATHS],
+        },
       ],
     },
   },

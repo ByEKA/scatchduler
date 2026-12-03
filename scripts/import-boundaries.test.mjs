@@ -43,6 +43,13 @@ describe('import boundaries (S7)', () => {
     ['src/engine/a.ts', "import { seed } from '@/data/mock/seed';", 1],
     ['src/engine/a.ts', "import type { ScheduleDocument } from '@/data/schedule-types';", 0],
     ['src/engine/a.ts', "import type { ID } from '@/data/types';", 0],
+    // Release 1 spec §5.1: the shared shown-date rule is pure, so the engine and the reader use it.
+    ['src/engine/a.ts', "import { activityDisplayDates } from '@/data/schedule-dates';", 0],
+    ['src/import/a.ts', "import { deriveDurationPercent } from '@/data/schedule-dates';", 0],
+    ['src/engine/a.ts', "import { createDataLayer } from '@/data/index';", 1],
+    ['src/data/schedule-dates.ts', "import { useState } from 'react';", 1],
+    ['src/data/schedule-dates.ts', "import { readKey } from '@/lib/storage';", 0],
+    ['src/data/schedule-dates.ts', "import { seed } from '@/data/mock/seed';", 1],
     ['src/engine/a.ts', "import { analyze } from '@/import/index';", 1],
     ['src/engine/a.ts', "import Papa from 'papaparse';", 1],
     ['src/engine/materialize.ts', "import type { ImportModel } from '@/import/model';", 0],

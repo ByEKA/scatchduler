@@ -542,6 +542,27 @@ describe('CPM solver algebraic properties', () => {
       { numRuns: 100 },
     );
   });
+
+  it('records the status date the solve used and the project rollup', () => {
+    const doc = makeDocument({ activities: [makeActivity({ id: 'a', code: 'A' })] });
+    const result = solve(doc, { calculatedAt: '2026-01-01T00:00:00.000Z' });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.summary.statusDate).toBe('2026-01-05T08:00');
+    expect(result.summary.projectRollup?.activityCount).toBe(1);
+
+    const later = { ...doc, settings: { ...doc.settings, statusDate: '2026-01-07T08:00' } };
+    const moved = solve(later, { calculatedAt: '2026-01-01T00:00:00.000Z' });
+    if (!moved.ok) throw new Error(moved.error.message);
+    expect(moved.summary.statusDate).toBe('2026-01-07T08:00');
+    expect(moved.summary.projectRollup?.start).toBe(moved.summary.activities.a!.earlyStart);
+
+    const none = solve(
+      { ...doc, settings: { ...doc.settings, statusDate: null } },
+      { calculatedAt: '2026-01-01T00:00:00.000Z' },
+    );
+    if (!none.ok) throw new Error(none.error.message);
+    expect(none.summary.statusDate).toBeNull();
+  });
 });
 
 describe('CPM passes keep logic', () => {

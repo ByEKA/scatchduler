@@ -118,6 +118,12 @@ export interface ScheduleActivity {
   sourceDates: SourceDateRecord | null;
 }
 
+/** The activity fields a progress edit changes (P4 core D13; R5–R11). */
+export type ProgressChanges = Pick<
+  ScheduleActivity,
+  'status' | 'actualStart' | 'actualFinish' | 'remainingDuration' | 'percent'
+>;
+
 export interface ScheduleRelationship {
   id: string;
   predecessorId: string;
@@ -184,6 +190,13 @@ export interface ComputedScheduleSummary {
   relationships: Record<string, ComputedRelationshipResult>;
   wbsRollups: Record<string, ComputedWbsRollup>;
   warnings: SolverWarning[];
+  /**
+   * The status date the solve used (spec §5.1). A stored summary from before this field existed
+   * lacks it and counts as matching the current status date.
+   */
+  statusDate?: WallClock | null;
+  /** Every activity except WBS summaries rolled up to the project (R30); `null` without activities. */
+  projectRollup?: ComputedWbsRollup | null;
 }
 
 export interface ScheduleDocument {

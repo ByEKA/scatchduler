@@ -1,44 +1,8 @@
-import type { ScheduleActivity, ScheduleDocument, WallClock } from '@/data/schedule-types';
+import type { ProgressDates } from '@/data/schedule-dates';
+import type { ProgressChanges, ScheduleActivity, WallClock } from '@/data/schedule-types';
 import { wallClockToCivilMinutes } from '@/lib/civil-date';
 
-/** The start and finish an activity shows to the user; `null` when it has none. */
-export interface ProgressDates {
-  start: WallClock | null;
-  finish: WallClock | null;
-}
-
-/** The activity fields a % complete edit changes (P4 core D13). */
-export type ProgressChanges = Pick<
-  ScheduleActivity,
-  'status' | 'actualStart' | 'actualFinish' | 'remainingDuration' | 'percent'
->;
-
-/**
- * The dates the user sees for an activity, by the same rule as the grid rows: the calculated early
- * dates in Calculated mode, else the imported early dates, then the imported planned dates, else
- * nothing.
- */
-export function activityDisplayDates(
-  document: ScheduleDocument,
-  activity: ScheduleActivity,
-): ProgressDates {
-  const computed =
-    document.settings.displayMode === 'calculated'
-      ? document.computed?.activities[activity.id]
-      : undefined;
-  return {
-    start:
-      computed?.earlyStart ??
-      activity.sourceDates?.early.start ??
-      activity.sourceDates?.planned.start ??
-      null,
-    finish:
-      computed?.earlyFinish ??
-      activity.sourceDates?.early.finish ??
-      activity.sourceDates?.planned.finish ??
-      null,
-  };
-}
+export { activityDisplayDates, type ProgressDates } from '@/data/schedule-dates';
 
 /**
  * The one progress helper every % complete edit goes through (P4 core D13): it keeps the status and

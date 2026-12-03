@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { activityDisplayDates } from '@/data/schedule-dates';
 import type {
   ActivityStatus,
   ComputedScheduleSummary,
@@ -196,16 +197,15 @@ export function ScheduleDetailsPanel({
   const computed =
     selectedActivity && useCalculated ? summary.activities[selectedActivity.id] : undefined;
 
-  const earlyStart =
-    computed?.earlyStart ??
-    selectedActivity?.sourceDates?.early.start ??
-    selectedActivity?.sourceDates?.planned.start ??
-    null;
-  const earlyFinish =
-    computed?.earlyFinish ??
-    selectedActivity?.sourceDates?.early.finish ??
-    selectedActivity?.sourceDates?.planned.finish ??
-    null;
+  // The shown dates follow `summary`, which the caller may pass apart from `document.computed`.
+  const shown = selectedActivity
+    ? activityDisplayDates(
+        summary === document.computed ? document : { ...document, computed: summary },
+        selectedActivity,
+      )
+    : null;
+  const earlyStart = shown?.start ?? null;
+  const earlyFinish = shown?.finish ?? null;
   const lateStart = computed?.lateStart ?? selectedActivity?.sourceDates?.late.start ?? null;
   const lateFinish = computed?.lateFinish ?? selectedActivity?.sourceDates?.late.finish ?? null;
   const totalFloat = computed?.totalFloat ?? selectedActivity?.sourceDates?.totalFloat ?? null;

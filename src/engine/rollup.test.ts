@@ -7,7 +7,7 @@ import type {
   ScheduleActivity,
   ScheduleWbsNode,
 } from '@/data/schedule-types';
-import { rollup } from '@/engine/rollup';
+import { projectRollup, rollup } from '@/engine/rollup';
 import { makeActivity, makeDocument } from '@/engine/testing';
 
 const fixture = JSON.parse(
@@ -170,5 +170,32 @@ describe('WBS rollup', () => {
       hasCritical: false,
     });
     expect(result.root!.hasCritical).toBe(false);
+  });
+
+  it('rolls every activity up to the project, root activities included (R30)', () => {
+    const doc = makeDocument({
+      wbs: [{ id: 'w1', parentId: null, code: '1', name: 'One', order: 0 }],
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          wbsId: 'w1',
+          originalDuration: 2400,
+          status: 'completed',
+        }),
+        makeActivity({ id: 'b', code: 'B', wbsId: null, originalDuration: 2400 }),
+        makeActivity({ id: 'c', code: 'C', wbsId: 'gone', originalDuration: 2400 }),
+        makeActivity({
+          id: 's',
+          code: 'S',
+          type: 'wbs_summary',
+          wbsId: 'w1',
+          originalDuration: 9600,
+        }),
+      ],
+    });
+    // A, B and C count (C's WBS doesn't exist); the WBS summary S doesn't.
+    expect(projectRollup(doc, null)).toMatchObject({ percentComplete: 33.3, activityCount: 3 });
+    expect(projectRollup(makeDocument(), null)).toBeNull();
   });
 });
