@@ -145,6 +145,7 @@ describe('useScheduleDocument', () => {
       document: theirs,
       dataRevision: 2,
       persisted: true,
+      statusDateChanged: null,
     });
   });
 

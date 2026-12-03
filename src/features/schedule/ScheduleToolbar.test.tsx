@@ -73,6 +73,7 @@ function makeEditor(overrides: Partial<ScheduleEditorController> = {}): Schedule
     canUndo: false,
     canRedo: false,
     lastAnnouncement: '',
+    movedStatusDate: null,
     dataRevision: 1,
     lock: {
       lock: null,

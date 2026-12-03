@@ -32,6 +32,8 @@ import { cn } from '@/lib/utils';
 
 const SKELETON_DELAY_MS = 300;
 const INVALID_DATE_MESSAGE = 'Enter a valid date';
+/** Release 1 R3 (D6): the row's status date wins the next time the schedule is edited. */
+const STATUS_DATE_HINT = "The schedule is recalculated with this date the next time it's edited.";
 
 function sourceText(schedule: Schedule): string {
   if (schedule.source === 'blank') return 'Blank';
@@ -81,6 +83,7 @@ function ScheduleDetailsForm({
   const codeHintId = useId();
   const codeErrorId = useId();
   const statusDateId = useId();
+  const statusDateHintId = useId();
   const statusDateErrorId = useId();
   const baselineId = useId();
   const baselineHintId = useId();
@@ -184,6 +187,10 @@ function ScheduleDetailsForm({
   const updateNumberError = errors.updateNumber?.message;
   const notesError = errors.notes?.message;
   const statusDateField = register('statusDate');
+  const statusDateDescribedBy =
+    [schedule.hasScheduleData ? statusDateHintId : null, statusDateError ? statusDateErrorId : null]
+      .filter((id) => id !== null)
+      .join(' ') || undefined;
 
   return (
     <FormDialog
@@ -250,7 +257,7 @@ function ScheduleDetailsForm({
           type="date"
           autoComplete="off"
           aria-invalid={statusDateError ? true : undefined}
-          aria-describedby={statusDateError ? statusDateErrorId : undefined}
+          aria-describedby={statusDateDescribedBy}
           readOnly={isPending}
           className="dark:scheme-dark"
           {...statusDateField}
@@ -259,6 +266,11 @@ function ScheduleDetailsForm({
             statusDateInputRef.current = node;
           }}
         />
+        {schedule.hasScheduleData && (
+          <p id={statusDateHintId} className="text-xs text-muted-foreground">
+            {STATUS_DATE_HINT}
+          </p>
+        )}
         {statusDateError && (
           <p id={statusDateErrorId} className="text-xs text-destructive">
             {statusDateError}

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 import type { CalculationDisplayMode, ScheduleProfileId, WallClock } from '@/data/schedule-types';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
@@ -14,6 +14,8 @@ export interface ScheduleStatusBarProps {
   isFiltered: boolean;
   zoom: GanttZoom;
   durationMs: number | null;
+  /** Shown after the mode text, joined with ` · ` (Release 1 R2). */
+  notices?: readonly string[];
 }
 
 const PROFILE_LABELS: Record<ScheduleProfileId, string> = {
@@ -31,7 +33,7 @@ const ZOOM_LABELS: Record<GanttZoom, string> = {
 
 /**
  * Compact bottom status bar displaying schedule code, status date, calculation/display state,
- * visible activity count, zoom level, and last solve duration (spec §7.2).
+ * notices, visible activity count, zoom level, and last solve duration (spec §7.2).
  */
 export function ScheduleStatusBar({
   code,
@@ -44,6 +46,7 @@ export function ScheduleStatusBar({
   isFiltered,
   zoom,
   durationMs,
+  notices,
 }: ScheduleStatusBarProps): ReactElement {
   const modeText = stale
     ? 'Recalculate needed'
@@ -61,7 +64,7 @@ export function ScheduleStatusBar({
       aria-label="Schedule status"
       className="flex h-7 shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 text-2xs text-muted-foreground"
     >
-      <div className="flex min-w-0 items-center truncate">
+      <div className="flex min-w-0 flex-1 items-center truncate">
         <span className="font-mono font-medium text-foreground">{code}</span>
         <span aria-hidden="true">{' · '}</span>
         <span>Status date {formatScheduleDate(statusDate)}</span>
@@ -69,6 +72,14 @@ export function ScheduleStatusBar({
         <span className={stale ? 'font-medium text-warning-foreground' : 'text-foreground'}>
           {modeText}
         </span>
+        {notices?.map((notice, index) => (
+          <Fragment key={`${index}:${notice}`}>
+            <span aria-hidden="true">{' · '}</span>
+            <span title={notice} className="min-w-0 truncate font-medium text-warning-foreground">
+              {notice}
+            </span>
+          </Fragment>
+        ))}
       </div>
       <div className="flex shrink-0 items-center tabular-nums">
         <span>{countText}</span>

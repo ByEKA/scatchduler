@@ -10,6 +10,7 @@ import { useRepository } from '@/data/DataLayerProvider';
 import type { DataRepository, SaveScheduleDocumentInput } from '@/data/repository';
 import { normalizeScheduleDocument } from '@/data/schedule-dates';
 import type { ScheduleDocument } from '@/data/schedule-types';
+import { statusDateChange, type StatusDateChange } from '@/data/status-date';
 import type { Role, Schedule } from '@/data/types';
 import { createBlankScheduleDocument, materializeImportModel } from '@/engine/client';
 import { queryKeys } from '@/hooks/query-keys';
@@ -18,7 +19,14 @@ import { createImportClient } from '@/import/client';
 export type ScheduleDocumentState =
   | { status: 'loading' }
   | { status: 'materializing' }
-  | { status: 'ready'; document: ScheduleDocument; dataRevision: number; persisted: boolean }
+  | {
+      status: 'ready';
+      document: ScheduleDocument;
+      dataRevision: number;
+      persisted: boolean;
+      /** R1: the row's status date differs from the stored document's; `null` for prepared ones. */
+      statusDateChanged: StatusDateChange | null;
+    }
   | { status: 'needs_editor' }
   | { status: 'legacy_import' }
   | { status: 'error'; error: unknown };
@@ -63,6 +71,10 @@ async function parseAndMaterializeImport(
  *
  * Every `ready` document passes through `normalizeScheduleDocument` (Release 1 R4, D15): a missing
  * duration % is derived on load without making the schedule dirty, and stored with the next save.
+ *
+ * A stored document reports `statusDateChanged` when the schedule row's status date differs from
+ * the document's (Release 1 R1, D6). The document itself is returned as stored; the editor applies
+ * the change as its first edit (R2).
  *
  * `options.editing` is true while the editor is in Edit mode. A revision saved elsewhere (after
  * this tab lost its lock) is then not loaded: the open document stays until Edit mode ends, so the
@@ -168,6 +180,7 @@ export function useScheduleDocument(
             document: prepareQuery.data.document,
             dataRevision: prepareQuery.data.dataRevision,
             persisted: prepareQuery.data.persisted,
+            statusDateChanged: null,
           };
         }
         return { status: 'loading' };
@@ -178,6 +191,7 @@ export function useScheduleDocument(
         document: persistedQuery.data.document,
         dataRevision: persistedQuery.data.dataRevision,
         persisted: true,
+        statusDateChanged: statusDateChange(persistedQuery.data.document, schedule.statusDate),
       };
     }
 
@@ -192,6 +206,7 @@ export function useScheduleDocument(
       document: prepareQuery.data.document,
       dataRevision: prepareQuery.data.dataRevision,
       persisted: prepareQuery.data.persisted,
+      statusDateChanged: null,
     };
   };
   const state = selectState();

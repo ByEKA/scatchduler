@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataLayerProvider } from '@/data/DataLayerProvider';
 import { RepositoryError } from '@/data/errors';
 import type { SolveResult } from '@/data/schedule-types';
+import * as engineClient from '@/engine/client';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
 import { LOCK_HEARTBEAT_MS } from '@/hooks/useScheduleLock';
@@ -775,5 +776,86 @@ describe('useScheduleEditor', () => {
     expect(result.current.document.computed).toBeNull();
     expect(result.current.document.activities[0]?.originalDuration).toBe(2400);
     expect(result.current.canRedo).toBe(true);
+  });
+
+  it('enterEdit leaves a pending date alone when asked, and skips one the document already holds', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const held = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(true),
+          initialRevision: schedule.dataRevision,
+          pendingStatusDate: chainDocument(true).settings.statusDate,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await held.result.current.enterEdit()).toBe(true);
+    });
+    expect(held.result.current.dirty).toBe(false);
+    expect(held.result.current.canUndo).toBe(false);
+    await act(async () => {
+      await held.result.current.discard();
+    });
+    held.unmount();
+
+    const deferred = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(true),
+          initialRevision: schedule.dataRevision,
+          pendingStatusDate: '2026-02-02T08:00',
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await deferred.result.current.enterEdit({ applyPendingStatusDate: false })).toBe(true);
+    });
+    expect(deferred.result.current.document.settings.statusDate).toBe(
+      chainDocument(true).settings.statusDate,
+    );
+    expect(deferred.result.current.movedStatusDate).toBeNull();
+    expect(deferred.result.current.dirty).toBe(false);
+  });
+
+  it('applies a moved status date as the first edit without calculating (R2, D14)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const engine = engineClient.createEngineClient({ createWorker: () => null });
+    const solveSpy = vi.spyOn(engine, 'solve');
+    vi.spyOn(engineClient, 'createEngineClient').mockReturnValue(engine);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(true),
+          initialRevision: schedule.dataRevision,
+          pendingStatusDate: '2026-02-02T08:00',
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    expect(result.current.document.settings.statusDate).toBe('2026-02-02T08:00');
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.stale).toBe(true);
+    expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
+    expect(solveSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.undo();
+    });
+    // Undo restores the stored status date, and the banner goes with it.
+    expect(result.current.document.settings.statusDate).toBe('2026-01-05T08:00');
+    expect(result.current.movedStatusDate).toBeNull();
+    act(() => {
+      result.current.redo();
+    });
+    expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
   });
 });

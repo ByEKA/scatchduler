@@ -7,6 +7,7 @@ import type {
   ScheduleDocument,
   SolveResult,
   SolverError,
+  WallClock,
 } from '@/data/schedule-types';
 import type { Schedule, ScheduleLock } from '@/data/types';
 import {
@@ -50,11 +51,22 @@ export interface ScheduleEditorState {
   canUndo: boolean;
   canRedo: boolean;
   lastAnnouncement: string; // fed to aria-live="polite"
-  dispatch(command: ScheduleCommand): CommandResult;
+  /**
+   * The status date Edit mode took from the schedule row (Release 1 R2). `null` again once a
+   * calculation succeeds, after Discard, and whenever the document no longer holds that date (after
+   * Undo; Redo brings it back).
+   */
+  movedStatusDate: WallClock | null;
+  /** `options.calculate: false` skips Auto-calculate for this edit. */
+  dispatch(command: ScheduleCommand, options?: { calculate?: boolean }): CommandResult;
   undo(): void;
   redo(): void;
   calculate(): Promise<SolveResult>;
-  enterEdit(): Promise<boolean>;
+  /**
+   * Takes the lock. Unless `options.applyPendingStatusDate` is `false`, it then applies
+   * `pendingStatusDate` as the first edit, without calculating (R2, D14).
+   */
+  enterEdit(options?: { applyPendingStatusDate?: boolean }): Promise<boolean>;
   exitEdit(): Promise<void>; // only when clean
   save(): Promise<boolean>;
   discard(): Promise<void>;
@@ -85,6 +97,11 @@ export interface UseScheduleEditorParams {
   initialRevision: number;
   /** Told when Edit mode starts and ends, so the page keeps this editor while it edits. */
   onEditingChange?(editing: boolean): void;
+  /**
+   * The schedule row's status date when it differs from the document's (`statusDateChanged.to`,
+   * Release 1 R1); `undefined` when there is none to apply.
+   */
+  pendingStatusDate?: WallClock | null;
 }
 
 const EMPTY_ROLLUPS: Record<string, ComputedWbsRollup> = {};
@@ -103,6 +120,7 @@ export function useScheduleEditor({
   initialDocument,
   initialRevision,
   onEditingChange,
+  pendingStatusDate,
 }: UseScheduleEditorParams): ScheduleEditorController {
   const {
     solve: engineSolve,
@@ -133,6 +151,7 @@ export function useScheduleEditor({
   const [drivingPath, setDrivingPath] = useState<DrivingPath | null>(null);
   const [history, setHistory] = useState<EditHistory>(emptyHistory);
   const [lastAnnouncement, setLastAnnouncement] = useState('');
+  const [movedStatusDate, setMovedStatusDate] = useState<WallClock | null>(null);
 
   // Refs keep synchronous snapshots accessible across async handlers and rapid command batches.
   const docRef = useRef<ScheduleDocument>(initialDocument);
@@ -153,6 +172,7 @@ export function useScheduleEditor({
   const discardSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const onEditingChangeRef = useRef(onEditingChange);
+  const pendingStatusDateRef = useRef(pendingStatusDate);
 
   // After the heartbeat takes an expired lock back: if someone saved while it was free, give it
   // back and show the revision conflict, as a Save would (R5). A save in flight checks the
@@ -169,6 +189,10 @@ export function useScheduleEditor({
   useEffect(() => {
     onEditingChangeRef.current = onEditingChange;
   }, [onEditingChange]);
+
+  useEffect(() => {
+    pendingStatusDateRef.current = pendingStatusDate;
+  }, [pendingStatusDate]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -237,6 +261,7 @@ export function useScheduleEditor({
         setStale(false);
         setCycleError(null);
         setDrivingPath(null);
+        setMovedStatusDate(null);
         if (modeRef.current === 'edit') {
           dirtyRef.current = true;
           setDirty(true);
@@ -254,7 +279,7 @@ export function useScheduleEditor({
   const calculate = useCallback(() => runCalculate(docRef.current), [runCalculate]);
 
   const dispatch = useCallback(
-    (command: ScheduleCommand): CommandResult => {
+    (command: ScheduleCommand, options?: { calculate?: boolean }): CommandResult => {
       const result = applyCommand(docRef.current, command);
       if (!result.ok) return result;
       if (result.stale) editSeqRef.current += 1;
@@ -293,7 +318,7 @@ export function useScheduleEditor({
 
       void refreshRollups(result.document, summaryRef.current);
 
-      if (result.document.settings.autoCalculate && result.stale) {
+      if (options?.calculate !== false && result.document.settings.autoCalculate && result.stale) {
         void runCalculate(result.document);
       }
 
@@ -334,25 +359,42 @@ export function useScheduleEditor({
     void refreshRollups(step.document, summaryRef.current);
   }, [refreshRollups]);
 
-  const enterEdit = useCallback(async (): Promise<boolean> => {
-    if (modeRef.current === 'edit') return true;
-    if (enteringRef.current) return false;
-    enteringRef.current = true;
-    try {
-      await lockAcquire();
-      if (!mountedRef.current) return false;
-      modeRef.current = 'edit';
-      setMode('edit');
-      setLastAnnouncement('Entered edit mode');
-      onEditingChange?.(true);
-      return true;
-    } catch (error) {
-      toast.error(errorMessage(error));
-      return false;
-    } finally {
-      enteringRef.current = false;
-    }
-  }, [lockAcquire, onEditingChange]);
+  const enterEdit = useCallback(
+    async (options?: { applyPendingStatusDate?: boolean }): Promise<boolean> => {
+      if (modeRef.current === 'edit') return true;
+      if (enteringRef.current) return false;
+      enteringRef.current = true;
+      try {
+        await lockAcquire();
+        if (!mountedRef.current) return false;
+        modeRef.current = 'edit';
+        setMode('edit');
+        setLastAnnouncement('Entered edit mode');
+        onEditingChange?.(true);
+        // R2 (D14): the row's status date is the first edit, one undo step that leaves the dates
+        // as last calculated, so "as planned" progress still works from them.
+        const pending = pendingStatusDateRef.current;
+        if (
+          options?.applyPendingStatusDate !== false &&
+          pending !== undefined &&
+          pending !== docRef.current.settings.statusDate
+        ) {
+          const applied = dispatch(
+            { type: 'updateScheduleSettings', changes: { statusDate: pending } },
+            { calculate: false },
+          );
+          if (applied.ok) setMovedStatusDate(pending);
+        }
+        return true;
+      } catch (error) {
+        toast.error(errorMessage(error));
+        return false;
+      } finally {
+        enteringRef.current = false;
+      }
+    },
+    [dispatch, lockAcquire, onEditingChange],
+  );
 
   const exitEdit = useCallback(async (): Promise<void> => {
     if (dirtyRef.current) return;
@@ -462,6 +504,7 @@ export function useScheduleEditor({
     setStale(false);
     setCycleError(null);
     setDrivingPath(null);
+    setMovedStatusDate(null);
     void refreshRollups(baseline, baseline.computed);
     try {
       await lockRelease();
@@ -563,6 +606,12 @@ export function useScheduleEditor({
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
     lastAnnouncement,
+    // Shown only while the document still holds the moved date, so Undo hides the banner and Redo
+    // brings it back.
+    movedStatusDate:
+      movedStatusDate !== null && document.settings.statusDate === movedStatusDate
+        ? movedStatusDate
+        : null,
     dataRevision,
     lock,
     dispatch,

@@ -1,4 +1,12 @@
-import { AlertTriangle, ChartGantt, Download, FileUp, Info, Plus } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  ChartGantt,
+  Download,
+  FileUp,
+  Info,
+  Plus,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useBlocker, useParams, useSearchParams } from 'react-router';
@@ -9,6 +17,7 @@ import { SectionError } from '@/components/common/SectionError';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ScheduleDocument } from '@/data/schedule-types';
+import type { StatusDateChange } from '@/data/status-date';
 import type { Schedule, WorkspaceSummary } from '@/data/types';
 import { useDialogs } from '@/features/dialogs/DialogsProvider';
 import {
@@ -18,6 +27,7 @@ import {
 } from '@/features/schedule/command-palette-context';
 import { CycleErrorBanner } from '@/features/schedule/CycleErrorBanner';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
+import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
 import { buildVisibleRows, SCHEDULE_ROW_HEIGHT } from '@/features/schedule/rows';
 import { ScheduleDetailsPanel, type DetailsTab } from '@/features/schedule/ScheduleDetailsPanel';
@@ -44,12 +54,15 @@ function ScheduleEditorWorkspace({
   workspace,
   initialDocument,
   initialRevision,
+  statusDateChanged,
   onEditingChange,
 }: {
   schedule: Schedule;
   workspace: WorkspaceSummary;
   initialDocument: ScheduleDocument;
   initialRevision: number;
+  /** R1: the schedule row's status date differs from the stored document's. */
+  statusDateChanged: StatusDateChange | null;
   onEditingChange(editing: boolean): void;
 }): ReactElement {
   const editor = useScheduleEditor({
@@ -57,6 +70,8 @@ function ScheduleEditorWorkspace({
     initialDocument,
     initialRevision,
     onEditingChange,
+    // R2: Edit mode applies the row's status date as its first edit.
+    pendingStatusDate: statusDateChanged !== null ? statusDateChanged.to : undefined,
   });
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const ganttRef = useRef<ScheduleGanttHandle>(null);
@@ -290,6 +305,16 @@ function ScheduleEditorWorkspace({
     [jumpAndScrollToActivity, matchIndex, matches],
   );
 
+  // R2: View mode shows the stored dates and says which status date they were calculated with.
+  const statusNotices =
+    editor.mode === 'view' &&
+    statusDateChanged !== null &&
+    editor.document.settings.statusDate !== statusDateChanged.to
+      ? [
+          `Dates were calculated with the status date ${formatScheduleDate(statusDateChanged.from)}. Edit and calculate to use ${formatScheduleDate(statusDateChanged.to)}.`,
+        ]
+      : undefined;
+
   // Dirty-leave guards: React Router navigation blocker + browser beforeunload (spec §7.2, D7, V8).
   const blocker = useBlocker(editor.dirty);
 
@@ -423,6 +448,30 @@ function ScheduleEditorWorkspace({
         </div>
       )}
 
+      {editor.mode === 'edit' && editor.movedStatusDate !== null && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-xs font-medium text-warning-foreground"
+        >
+          <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
+          <span>
+            {`The status date moved to ${formatScheduleDate(editor.movedStatusDate)}. Update progress, or calculate.`}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            disabled={editor.isCalculating}
+            onClick={() => {
+              void editor.calculate();
+            }}
+          >
+            Calculate
+          </Button>
+        </div>
+      )}
+
       <SplitPane
         left={
           <ScheduleGrid
@@ -490,6 +539,7 @@ function ScheduleEditorWorkspace({
         isFiltered={filterActivityIds !== null}
         zoom={zoom}
         durationMs={editor.summary?.durationMs ?? null}
+        notices={statusNotices}
       />
 
       <DirtyLeaveDialog
@@ -604,6 +654,7 @@ function ScheduleDocumentHost({
       workspace={workspace}
       initialDocument={docState.document}
       initialRevision={docState.dataRevision}
+      statusDateChanged={docState.statusDateChanged}
       onEditingChange={setEditing}
     />
   );

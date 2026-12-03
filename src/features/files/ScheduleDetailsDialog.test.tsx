@@ -107,4 +107,22 @@ describe('ScheduleDetailsDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Enter a whole number from 1 to 999')).toBeInTheDocument();
   });
+
+  it('says that a schedule with data is recalculated with a new status date (R3)', async () => {
+    const hint = "The schedule is recalculated with this date the next time it's edited.";
+    const withData = await openDetails('003', 'UP-02');
+    expect(
+      (await withData.dataLayer.repository.listSchedules(withData.schedule.projectId)).find(
+        (s) => s.id === withData.schedule.id,
+      )?.hasScheduleData,
+    ).toBe(true);
+    expect(screen.getByLabelText('Status date')).toHaveAccessibleDescription(
+      expect.stringContaining(hint),
+    );
+    withData.unmount();
+    await openDetails('003', 'UP-01');
+    expect(screen.getByLabelText('Status date')).not.toHaveAccessibleDescription(
+      expect.stringContaining(hint),
+    );
+  });
 });

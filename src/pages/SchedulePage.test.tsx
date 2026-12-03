@@ -230,4 +230,41 @@ describe('SchedulePage', () => {
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(dataLayer.store.read().schedules.find((s) => s.id === main.id)!.lock).toBeNull();
   });
+
+  it('shows the status date moved on the schedule row in View mode and applies it in Edit mode without calculating (R2)', async () => {
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    let stored = '';
+    dataLayer.store.write((db) => {
+      const row = db.schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+      stored = row.statusDate!;
+      // The files page set a new status date after the snapshot was saved.
+      row.statusDate = '2020-01-06';
+    });
+    const storedText = `${stored.slice(8, 10)}.${stored.slice(5, 7)}.${stored.slice(0, 4)}`;
+    const { user } = renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+
+    const notice = `Dates were calculated with the status date ${storedText}. Edit and calculate to use 06.01.2020.`;
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const bannerText = await screen.findByText(
+      'The status date moved to 06.01.2020. Update progress, or calculate.',
+    );
+    expect(screen.queryByText(notice)).toBeNull();
+    expect(screen.getByRole('region', { name: 'Schedule status' })).toHaveTextContent(
+      'Status date 06.01.2020 · Recalculate needed',
+    );
+
+    const banner = bannerText.closest<HTMLElement>('[role="status"]')!;
+    await user.click(within(banner).getByRole('button', { name: 'Calculate' }));
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByText('The status date moved to 06.01.2020. Update progress, or calculate.'),
+      ).toBeNull(),
+    );
+    expect(screen.getByRole('region', { name: 'Schedule status' })).not.toHaveTextContent(
+      'Recalculate needed',
+    );
+  });
 });
