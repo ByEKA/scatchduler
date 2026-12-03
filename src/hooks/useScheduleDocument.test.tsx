@@ -235,4 +235,74 @@ describe('useScheduleDocument', () => {
     });
     expect(saved.dataRevision).toBe(2);
   });
+
+  it('derives a missing duration % when a stored document loads, without changing the store (R4)', async () => {
+    const dl = createTestDataLayer();
+    const wrapper = createQueryWrapper(dl);
+    const harbor = dl.store.read().projects.find((p) => p.code === '003')!;
+    const up02 = (await dl.repository.listSchedules(harbor.id)).find((s) => s.code === 'UP-02')!;
+    const stored = (await dl.repository.getScheduleDocument(up02.id)).document!;
+    const inProgress = stored.activities.find((a) => a.status === 'in_progress')!;
+    await dl.repository.acquireScheduleLock(up02.id);
+    await dl.repository.saveScheduleDocument({
+      scheduleId: up02.id,
+      expectedRevision: 1,
+      document: {
+        ...stored,
+        activities: stored.activities.map((a) =>
+          a.id === inProgress.id ? { ...a, percent: { ...a.percent, duration: null } } : a,
+        ),
+      },
+    });
+    await dl.repository.releaseScheduleLock(up02.id);
+    const schedule = (await dl.repository.listSchedules(harbor.id)).find(
+      (s) => s.code === 'UP-02',
+    )!;
+    const { result } = renderHook(() => useScheduleDocument(schedule, 'owner'), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    if (result.current.status !== 'ready') return;
+    expect(
+      result.current.document.activities.find((a) => a.id === inProgress.id)!.percent.duration,
+    ).toBe(66.7);
+    // A load-time normalization only: the store keeps the null duration % and its revision.
+    const after = await dl.repository.getScheduleDocument(up02.id);
+    expect(after.dataRevision).toBe(2);
+    expect(result.current.dataRevision).toBe(2);
+    expect(
+      after.document!.activities.find((a) => a.id === inProgress.id)!.percent.duration,
+    ).toBeNull();
+  });
+
+  it('keeps the normalized document across renders, so the editor gets a stable reference (R4)', async () => {
+    const dl = createTestDataLayer();
+    const wrapper = createQueryWrapper(dl);
+    const harbor = dl.store.read().projects.find((p) => p.code === '003')!;
+    const up02 = (await dl.repository.listSchedules(harbor.id)).find((s) => s.code === 'UP-02')!;
+    const stored = (await dl.repository.getScheduleDocument(up02.id)).document!;
+    await dl.repository.acquireScheduleLock(up02.id);
+    await dl.repository.saveScheduleDocument({
+      scheduleId: up02.id,
+      expectedRevision: 1,
+      document: {
+        ...stored,
+        activities: stored.activities.map((a) => ({
+          ...a,
+          percent: { ...a.percent, duration: null },
+        })),
+      },
+    });
+    await dl.repository.releaseScheduleLock(up02.id);
+    const schedule = (await dl.repository.listSchedules(harbor.id)).find(
+      (s) => s.code === 'UP-02',
+    )!;
+    const { result, rerender } = renderHook(() => useScheduleDocument(schedule, 'owner'), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    if (result.current.status !== 'ready') return;
+    const first = result.current.document;
+    expect(first.activities.every((a) => a.percent.duration !== null)).toBe(true);
+    rerender();
+    expect(result.current.status === 'ready' && result.current.document).toBe(first);
+  });
 });

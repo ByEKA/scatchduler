@@ -52,3 +52,24 @@ export function deriveDurationPercent(
   const clamped = Math.min(100, Math.max(0, raw));
   return Math.round(clamped * 10) / 10;
 }
+
+/**
+ * The load-time normalization of R4 (D15): every activity whose duration % is `null` gets
+ * `deriveDurationPercent`. It isn't an edit; the value is stored with the next save. Returns the
+ * same document when no duration % is missing, else a copy that keeps the other activities as they
+ * are.
+ */
+export function normalizeScheduleDocument(document: ScheduleDocument): ScheduleDocument {
+  if (!document.activities.some((activity) => activity.percent.duration === null)) return document;
+  return {
+    ...document,
+    activities: document.activities.map((activity) =>
+      activity.percent.duration === null
+        ? {
+            ...activity,
+            percent: { ...activity.percent, duration: deriveDurationPercent(activity) },
+          }
+        : activity,
+    ),
+  };
+}

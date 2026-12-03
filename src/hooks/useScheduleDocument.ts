@@ -5,8 +5,10 @@ import {
   useQueryClient,
   type UseMutationResult,
 } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { useRepository } from '@/data/DataLayerProvider';
 import type { DataRepository, SaveScheduleDocumentInput } from '@/data/repository';
+import { normalizeScheduleDocument } from '@/data/schedule-dates';
 import type { ScheduleDocument } from '@/data/schedule-types';
 import type { Role, Schedule } from '@/data/types';
 import { createBlankScheduleDocument, materializeImportModel } from '@/engine/client';
@@ -58,6 +60,9 @@ async function parseAndMaterializeImport(
  * - P2-era import without mapping → `'legacy_import'`
  * - P3-era import without snapshot: `'needs_editor'` for share recipients, in-memory parse for
  *   viewers (zero DB writes), auto-materialize, then open the stored snapshot, for editors/owners.
+ *
+ * Every `ready` document passes through `normalizeScheduleDocument` (Release 1 R4, D15): a missing
+ * duration % is derived on load without making the schedule dirty, and stored with the next save.
  *
  * `options.editing` is true while the editor is in Edit mode. A revision saved elsewhere (after
  * this tab lost its lock) is then not loaded: the open document stays until Edit mode ends, so the
@@ -148,45 +153,57 @@ export function useScheduleDocument(
     },
   });
 
-  if (schedule === undefined) return { status: 'loading' };
-  if (isLegacyImport) return { status: 'legacy_import' };
-  if (isP3Import && role === 'share') return { status: 'needs_editor' };
+  const selectState = (): ScheduleDocumentState => {
+    if (schedule === undefined) return { status: 'loading' };
+    if (isLegacyImport) return { status: 'legacy_import' };
+    if (isP3Import && role === 'share') return { status: 'needs_editor' };
 
-  if (isMaterialized) {
-    if (persistedQuery.isPending) {
-      // Edit mode on a document this tab prepared (blank, rev 0) that another tab saved first:
-      // no stored revision is cached here, so keep the prepared one until Edit mode ends.
-      if (editing && prepareQuery.data !== undefined) {
-        return {
-          status: 'ready',
-          document: prepareQuery.data.document,
-          dataRevision: prepareQuery.data.dataRevision,
-          persisted: prepareQuery.data.persisted,
-        };
+    if (isMaterialized) {
+      if (persistedQuery.isPending) {
+        // Edit mode on a document this tab prepared (blank, rev 0) that another tab saved first:
+        // no stored revision is cached here, so keep the prepared one until Edit mode ends.
+        if (editing && prepareQuery.data !== undefined) {
+          return {
+            status: 'ready',
+            document: prepareQuery.data.document,
+            dataRevision: prepareQuery.data.dataRevision,
+            persisted: prepareQuery.data.persisted,
+          };
+        }
+        return { status: 'loading' };
       }
-      return { status: 'loading' };
+      if (persistedQuery.isError) return { status: 'error', error: persistedQuery.error };
+      return {
+        status: 'ready',
+        document: persistedQuery.data.document,
+        dataRevision: persistedQuery.data.dataRevision,
+        persisted: true,
+      };
     }
-    if (persistedQuery.isError) return { status: 'error', error: persistedQuery.error };
+
+    if (prepareQuery.isPending) {
+      return shouldPersistImport ? { status: 'materializing' } : { status: 'loading' };
+    }
+    if (prepareQuery.isError) {
+      return { status: 'error', error: prepareQuery.error };
+    }
     return {
       status: 'ready',
-      document: persistedQuery.data.document,
-      dataRevision: persistedQuery.data.dataRevision,
-      persisted: true,
+      document: prepareQuery.data.document,
+      dataRevision: prepareQuery.data.dataRevision,
+      persisted: prepareQuery.data.persisted,
     };
-  }
-
-  if (prepareQuery.isPending) {
-    return shouldPersistImport ? { status: 'materializing' } : { status: 'loading' };
-  }
-  if (prepareQuery.isError) {
-    return { status: 'error', error: prepareQuery.error };
-  }
-  return {
-    status: 'ready',
-    document: prepareQuery.data.document,
-    dataRevision: prepareQuery.data.dataRevision,
-    persisted: prepareQuery.data.persisted,
   };
+  const state = selectState();
+  // R4 (D15): a missing duration % is derived when a document loads. The memo keeps one normalized
+  // document per loaded document, so the editor gets a stable reference.
+  const loaded = state.status === 'ready' ? state.document : null;
+  const normalized = useMemo(
+    () => (loaded === null ? null : normalizeScheduleDocument(loaded)),
+    [loaded],
+  );
+  if (state.status !== 'ready' || normalized === null) return state;
+  return { ...state, document: normalized };
 }
 
 /** Saves an updated `ScheduleDocument` snapshot with lock and revision guards (R5–R9). */

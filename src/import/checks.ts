@@ -30,13 +30,22 @@ function above(value: number | null, limit: number): boolean {
   return value !== null && value > limit;
 }
 
-/** Completed, or a duration or physical % of 100. */
-function isComplete(activity: ImportActivity): boolean {
-  const { percent } = activity;
+/**
+ * The duration % the file states. An XER states none: its reader derives one from the original
+ * and remaining durations (Release 1 R4), so the XER checks read the status and the physical %
+ * only, as before. An in-progress activity with no remaining duration isn't complete there.
+ */
+function statedDuration(model: ImportModel, activity: ImportActivity): number | null {
+  return model.format === 'xer' ? null : activity.percent.duration;
+}
+
+/** Completed, or a stated duration % or a physical % of 100. */
+function isComplete(activity: ImportActivity, duration: number | null): boolean {
+  const { physical } = activity.percent;
   return (
     activity.status === 'completed' ||
-    (percent.duration !== null && percent.duration >= 100) ||
-    (percent.physical !== null && percent.physical >= 100)
+    (duration !== null && duration >= 100) ||
+    (physical !== null && physical >= 100)
   );
 }
 
@@ -72,13 +81,15 @@ export function runChecks(
     }
   }
 
-  // Progress without an actual start: in progress, or a duration or physical % above 0. A completed
-  // activity is left out: it gets only COMPLETE_WITHOUT_ACTUAL_FINISH (D64).
+  // Progress without an actual start: in progress, or a stated duration % or a physical % above 0. A
+  // completed activity is left out: it gets only COMPLETE_WITHOUT_ACTUAL_FINISH (D64).
   for (const activity of model.activities) {
-    const { percent } = activity;
+    const duration = statedDuration(model, activity);
     const progress =
-      activity.status === 'in_progress' || above(percent.duration, 0) || above(percent.physical, 0);
-    if (progress && !isComplete(activity) && activity.actual.start === null) {
+      activity.status === 'in_progress' ||
+      above(duration, 0) ||
+      above(activity.percent.physical, 0);
+    if (progress && !isComplete(activity, duration) && activity.actual.start === null) {
       add(
         'progress_without_actual_start',
         makeIssue('PROGRESS_WITHOUT_ACTUAL_START', { code: activity.code }),
@@ -86,9 +97,9 @@ export function runChecks(
     }
   }
 
-  // Complete without an actual finish: completed, or 100 %.
+  // Complete without an actual finish: completed, or a stated 100 %.
   for (const activity of model.activities) {
-    if (isComplete(activity) && activity.actual.finish === null) {
+    if (isComplete(activity, statedDuration(model, activity)) && activity.actual.finish === null) {
       add(
         'complete_without_actual_finish',
         makeIssue('COMPLETE_WITHOUT_ACTUAL_FINISH', { code: activity.code }),

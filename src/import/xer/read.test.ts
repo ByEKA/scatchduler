@@ -232,6 +232,18 @@ describe('readXer', () => {
       readXer(tokenizeXer(lf) as XerFile, '101').model,
     );
   });
+
+  it('derives the duration % from original and remaining durations, as P6 does (R4)', () => {
+    const { model } = readXer(file(), '101');
+    expect(model.activities.map((a) => [a.code, a.percent.duration])).toEqual([
+      ['A1000', 100],
+      ['A1010', 100],
+      ['A1020', 50],
+      ['A1030', 0],
+      ['A1040', 0],
+      ['A1050', 33.3],
+    ]);
+  });
 });
 
 /** A new record for a row added to a table in a test. */

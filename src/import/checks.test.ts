@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import mspdi from '@/import/__fixtures__/project.xml?bytes';
+import xer from '@/import/__fixtures__/two-projects.xer?bytes';
 import { runChecks } from '@/import/checks';
+import { decodeText } from '@/import/encoding';
 import { analyze, inspect } from '@/import/index';
 import { emptyModel, type ImportActivity } from '@/import/model';
 import { bytesOf, mspdiXml } from '@/import/testing';
@@ -244,6 +246,57 @@ describe('checks with findings', () => {
       'P1 is complete but has no actual finish.',
     ]);
     expect(checks.find((c) => c.id === 'progress_without_actual_start')!.findings).toBe(1);
+  });
+
+  it('XER: an in-progress activity with no remaining duration is not complete; the derived duration % is not read (R4)', async () => {
+    // two-projects.xer with fields of A1050's TASK row replaced. A1050 is in progress (TK_Active)
+    // with an actual start, no actual finish and a physical % of 0.
+    const withA1050 = (patch: Record<string, string>) => {
+      const text = decodeText(xer, 'utf-8');
+      const fields = /^%F\ttask_id\t.*$/m.exec(text)![0].split('\t').slice(1);
+      return bytesOf(
+        text.replace(/^%R\t.*\tA1050\t.*$/m, (row) => {
+          const values = row.split('\t').slice(1);
+          for (const [field, value] of Object.entries(patch)) {
+            values[fields.indexOf(field)] = value;
+          }
+          return ['%R', ...values].join('\t');
+        }),
+      );
+    };
+    const a1050 = async (patch: Record<string, string>) => {
+      const bytes = withA1050(patch);
+      const inspected = await inspect(bytes, 'north.xer');
+      if (inspected.kind === 'refused') throw new Error(inspected.message);
+      const outcome = await analyze(bytes, 'north.xer', inspected.mapping);
+      if (outcome.kind !== 'analyzed') throw new Error(outcome.message);
+      const activity = outcome.model.activities.find((a) => a.code === 'A1050')!;
+      return {
+        status: activity.status,
+        duration: activity.percent.duration,
+        messages: outcome.report.issues
+          .filter(
+            (i) =>
+              (i.code === 'PROGRESS_WITHOUT_ACTUAL_START' ||
+                i.code === 'COMPLETE_WITHOUT_ACTUAL_FINISH') &&
+              i.message.startsWith('A1050 '),
+          )
+          .map((i) => i.message),
+      };
+    };
+
+    // RD 0 derives a duration % of 100, but the activity stays in progress: no finding.
+    expect(await a1050({ remain_drtn_hr_cnt: '0' })).toEqual({
+      status: 'in_progress',
+      duration: 100,
+      messages: [],
+    });
+    // Without an actual start, the missing start is still reported.
+    expect(await a1050({ remain_drtn_hr_cnt: '0', act_start_date: '' })).toEqual({
+      status: 'in_progress',
+      duration: 100,
+      messages: ['A1050 shows progress but has no actual start.'],
+    });
   });
 
   it('project_dates_differ: no finding while the activities have no dates to compare', () => {

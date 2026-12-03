@@ -1,4 +1,5 @@
 import type { ImportCount, ImportIssue, ISODate } from '@/data/types';
+import { deriveDurationPercent } from '@/data/schedule-dates';
 import { parseXerDate } from '../dates';
 import { makeIssue, sliceText, type IssueCode } from '../issues';
 import {
@@ -713,6 +714,8 @@ export function readXer(file: XerFile, sourceProjectId: string): ReadResult {
 
     if (wallClock(row.expect_end_date) !== null) expectedFinishes += 1;
     const wbsId = text(row.wbs_id);
+    const originalDuration = numbers.minutes(row.target_drtn_hr_cnt, location);
+    const remainingDuration = numbers.minutes(row.remain_drtn_hr_cnt, location);
     model.activities.push({
       keys: { taskId: text(row.task_id), uid: null, guid: null },
       code,
@@ -721,8 +724,8 @@ export function readXer(file: XerFile, sourceProjectId: string): ReadResult {
       wbsId: nodeById.has(wbsId) ? wbsId : null,
       calendarId,
       type,
-      originalDuration: numbers.minutes(row.target_drtn_hr_cnt, location),
-      remainingDuration: numbers.minutes(row.remain_drtn_hr_cnt, location),
+      originalDuration,
+      remainingDuration,
       planned: { start: wallClock(row.target_start_date), finish: wallClock(row.target_end_date) },
       early: { start: wallClock(row.early_start_date), finish: wallClock(row.early_end_date) },
       late: { start: wallClock(row.late_start_date), finish: wallClock(row.late_end_date) },
@@ -732,7 +735,11 @@ export function readXer(file: XerFile, sourceProjectId: string): ReadResult {
       secondaryConstraint: constraint('cstr_type2', 'cstr_date2'),
       status,
       percent: {
-        duration: null,
+        // The duration % as P6 defines it, from the original and remaining durations (R4).
+        duration:
+          originalDuration === null || remainingDuration === null
+            ? null
+            : deriveDurationPercent({ status, originalDuration, remainingDuration }),
         physical,
         type: lookup(PERCENT_TYPES, text(row.complete_pct_type)) ?? null,
       },
