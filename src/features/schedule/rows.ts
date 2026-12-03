@@ -37,11 +37,12 @@ export interface VisibleRow {
   isCollapsed: boolean;
 }
 
+/** The % a % complete edit sets (R5): physical for the physical and units types, duration otherwise. */
 function activityPercent(act: ScheduleActivity): number | null {
-  if (act.percent.type === 'physical') {
-    return act.percent.physical ?? act.percent.duration;
+  if (act.percent.type === 'duration') {
+    return act.percent.duration ?? act.percent.physical;
   }
-  return act.percent.duration ?? act.percent.physical;
+  return act.percent.physical ?? act.percent.duration;
 }
 
 function compareByOrderAndCode(

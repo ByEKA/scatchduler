@@ -1,14 +1,26 @@
 import {
   MAX_SCHEDULE_ACTIVITIES,
   MAX_SCHEDULE_RELATIONSHIPS,
+  type ActivityStatus,
+  type ProgressChanges,
   type RelationshipType,
   type ScheduleActivity,
+  type ScheduleCalendar,
   type ScheduleDocument,
   type ScheduleRelationship,
   type ScheduleSettings,
   type ScheduleWbsNode,
 } from '@/data/schedule-types';
-import { activityDisplayDates, progressChanges } from '@/features/schedule/progress';
+import type { ISODate } from '@/data/types';
+import {
+  activityDisplayDates,
+  actualDateChanges,
+  progressChanges,
+  remainingDurationChanges,
+  statusChanges,
+  fillsActualDate,
+  STATUS_DATE_NEEDED,
+} from '@/features/schedule/progress';
 
 export type ActivityChanges = Partial<
   Pick<
@@ -33,6 +45,9 @@ export type ScheduleCommand =
   | { type: 'addActivity'; wbsId: string | null; afterActivityId: string | null }
   | { type: 'updateActivity'; activityId: string; changes: ActivityChanges }
   | { type: 'setPercentComplete'; activityId: string; percentComplete: number }
+  | { type: 'setActualDate'; activityId: string; field: 'start' | 'finish'; date: ISODate | null }
+  | { type: 'setRemainingDuration'; activityId: string; minutes: number }
+  | { type: 'setActivityStatus'; activityId: string; status: ActivityStatus }
   | { type: 'deleteActivities'; activityIds: string[] }
   | { type: 'moveActivity'; activityId: string; wbsId: string | null; order: number }
   | { type: 'addWbsNode'; parentId: string | null; afterWbsId: string | null }
@@ -183,6 +198,18 @@ function computeNextOrder(
 
 function isMilestoneType(type: ScheduleActivity['type']): boolean {
   return type === 'start_milestone' || type === 'finish_milestone';
+}
+
+/** The activity's calendar, or the schedule's default calendar when its own is missing. */
+function activityCalendar(
+  document: ScheduleDocument,
+  activity: ScheduleActivity,
+): ScheduleCalendar | undefined {
+  return (
+    document.calendars.find((c) => c.id === activity.calendarId) ??
+    document.calendars.find((c) => c.id === document.settings.defaultCalendarId) ??
+    document.calendars[0]
+  );
 }
 
 export function applyPatches(
@@ -414,20 +441,59 @@ export function applyCommand(
       if (!Number.isFinite(percentComplete) || percentComplete < 0 || percentComplete > 100) {
         return { ok: false, error: 'Percent complete must be between 0 and 100.' };
       }
+      const changes = progressChanges(
+        existing,
+        percentComplete,
+        activityDisplayDates(document, existing),
+        document.settings.statusDate,
+      );
       return applyCommand(
         document,
-        {
-          type: 'updateActivity',
-          activityId: existing.id,
-          changes: progressChanges(
-            existing,
-            percentComplete,
-            activityDisplayDates(document, existing),
-            document.settings.statusDate,
-          ),
-        },
+        { type: 'updateActivity', activityId: existing.id, changes },
         newId,
       );
+    }
+
+    case 'setActualDate': {
+      // R7–R9: the date gets the calendar's time of day and is checked against the status date.
+      const existing = document.activities.find((a) => a.id === command.activityId);
+      if (!existing) {
+        return { ok: false, error: 'Activity not found.' };
+      }
+      const result = actualDateChanges(existing, command.field, command.date, {
+        calendar: activityCalendar(document, existing),
+        dates: activityDisplayDates(document, existing),
+        statusDate: document.settings.statusDate,
+      });
+      if (!result.ok) return result;
+      return applyProgressChanges(document, existing, result.changes, newId);
+    }
+
+    case 'setRemainingDuration': {
+      // R6: only an activity in progress takes a remaining duration; the duration % follows it.
+      const existing = document.activities.find((a) => a.id === command.activityId);
+      if (!existing) {
+        return { ok: false, error: 'Activity not found.' };
+      }
+      const result = remainingDurationChanges(existing, command.minutes);
+      if (!result.ok) return result;
+      return applyProgressChanges(document, existing, result.changes, newId);
+    }
+
+    case 'setActivityStatus': {
+      // R10: the Status select keeps the actual dates, RD and % values consistent with the status.
+      const existing = document.activities.find((a) => a.id === command.activityId);
+      if (!existing) {
+        return { ok: false, error: 'Activity not found.' };
+      }
+      const changes = statusChanges(existing, command.status, {
+        dates: activityDisplayDates(document, existing),
+        statusDate: document.settings.statusDate,
+      });
+      if (document.settings.statusDate === null && fillsActualDate(existing, changes)) {
+        return { ok: false, error: STATUS_DATE_NEEDED };
+      }
+      return applyProgressChanges(document, existing, changes, newId);
     }
 
     case 'deleteActivities': {
@@ -770,6 +836,41 @@ export function applyCommand(
       };
     }
   }
+}
+
+/** The progress changes leave every progress field of the activity as it is. */
+function changesNothing(activity: ScheduleActivity, changes: ProgressChanges): boolean {
+  return (
+    changes.status === activity.status &&
+    changes.actualStart === activity.actualStart &&
+    changes.actualFinish === activity.actualFinish &&
+    changes.remainingDuration === activity.remainingDuration &&
+    changes.percent.duration === activity.percent.duration &&
+    changes.percent.physical === activity.percent.physical &&
+    changes.percent.type === activity.percent.type
+  );
+}
+
+/**
+ * Applies a progress helper's changes the way `updateActivity` does: one patch, one undo step.
+ * Changes that leave the activity as it is (clearing an actual finish that isn't there, picking the
+ * stored day again) give an empty, non-stale result with the same document, which `dispatch` does
+ * not record as an undo step.
+ */
+function applyProgressChanges(
+  document: ScheduleDocument,
+  activity: ScheduleActivity,
+  changes: ProgressChanges,
+  newId: () => string,
+): CommandResult {
+  if (changesNothing(activity, changes)) {
+    return { ok: true, document, forward: [], inverse: [], stale: false, selectId: activity.id };
+  }
+  return applyCommand(
+    document,
+    { type: 'updateActivity', activityId: activity.id, changes },
+    newId,
+  );
 }
 
 export function emptyHistory(): EditHistory {

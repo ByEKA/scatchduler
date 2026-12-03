@@ -282,6 +282,9 @@ export function useScheduleEditor({
     (command: ScheduleCommand, options?: { calculate?: boolean }): CommandResult => {
       const result = applyCommand(docRef.current, command);
       if (!result.ok) return result;
+      // A command that changes nothing (clearing an actual finish that isn't there) is no edit:
+      // no undo step, and the dirty and stale flags stay as they are.
+      if (result.forward.length === 0) return result;
       if (result.stale) editSeqRef.current += 1;
 
       const nextHistory = record(historyRef.current, {

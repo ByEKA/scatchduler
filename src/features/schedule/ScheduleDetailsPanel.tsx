@@ -68,30 +68,39 @@ function minutesToDays(minutes: number, hoursPerDay: number): string {
   return String(days === 0 ? 0 : days);
 }
 
-interface PercentCompleteInputProps {
+interface DraftInputProps {
   id: string;
-  activityId: string;
-  value: number;
+  type: 'number' | 'date';
+  /** The stored value as the field shows it. */
+  value: string;
+  /** Changes with the activity or the stored value; a change replaces the draft. */
+  storedKey: string;
   disabled: boolean;
-  onCommit(percentComplete: number): void;
+  min?: number;
+  max?: number;
+  step?: string;
+  onCommit(draft: string): void;
 }
 
 /**
- * The Details `% complete` field (P4 core D13). What the user types stays a local draft, and one
- * `setPercentComplete` is sent on Enter or blur, and only when the value differs from the stored
- * percent. The progress helper never sees the in-between keystrokes, which would clear or refill
- * actual dates. Escape, or an empty or out-of-range draft, restores the stored value.
+ * A Details field whose typing stays a local draft until Enter or blur, so a progress command
+ * never sees the in-between keystrokes (a half-typed year, `1.` of `1.5`), which would clear or
+ * refill actual dates or be refused. Escape restores the stored value. The parent decides what the
+ * committed draft means and whether it differs from the stored value.
  */
-function PercentCompleteInput({
+function DraftInput({
   id,
-  activityId,
+  type,
   value,
+  storedKey,
   disabled,
+  min,
+  max,
+  step,
   onCommit,
-}: PercentCompleteInputProps): ReactElement {
+}: DraftInputProps): ReactElement {
   const [draft, setDraft] = useState<string | null>(null);
-  // Another activity, or a new stored percent (an undo, a grid or Gantt edit), replaces the draft.
-  const storedKey = `${activityId}:${value}`;
+  // Another activity, or a new stored value (an undo, a grid or Gantt edit), replaces the draft.
   const [seenKey, setSeenKey] = useState(storedKey);
   if (seenKey !== storedKey) {
     setSeenKey(storedKey);
@@ -101,21 +110,18 @@ function PercentCompleteInput({
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
-    const num = Number.parseFloat(draft);
-    if (!Number.isFinite(num) || num < 0 || num > 100) return;
-    const percentComplete = Math.round(num * 10) / 10;
-    if (percentComplete === Math.round(value * 10) / 10) return;
-    onCommit(percentComplete);
+    onCommit(draft);
   };
 
   return (
     <input
       id={id}
-      type="number"
-      min={0}
-      max={100}
+      type={type}
+      min={min}
+      max={max}
+      step={step}
       disabled={disabled}
-      value={draft ?? Math.round(value)}
+      value={draft ?? value}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
@@ -128,6 +134,46 @@ function PercentCompleteInput({
       }}
       onBlur={commit}
       className={FIELD_CLASSES}
+    />
+  );
+}
+
+interface PercentCompleteInputProps {
+  id: string;
+  activityId: string;
+  value: number;
+  disabled: boolean;
+  onCommit(percentComplete: number): void;
+}
+
+/**
+ * The Details `% complete` field (R5, P4 core D13). One `setPercentComplete` is sent on Enter or
+ * blur, and only when the value differs from the stored percent. An empty or out-of-range draft
+ * restores the stored value.
+ */
+function PercentCompleteInput({
+  id,
+  activityId,
+  value,
+  disabled,
+  onCommit,
+}: PercentCompleteInputProps): ReactElement {
+  return (
+    <DraftInput
+      id={id}
+      type="number"
+      min={0}
+      max={100}
+      value={String(Math.round(value))}
+      storedKey={`${activityId}:${value}`}
+      disabled={disabled}
+      onCommit={(draft) => {
+        const num = Number.parseFloat(draft);
+        if (!Number.isFinite(num) || num < 0 || num > 100) return;
+        const percentComplete = Math.round(num * 10) / 10;
+        if (percentComplete === Math.round(value * 10) / 10) return;
+        onCommit(percentComplete);
+      }}
     />
   );
 }
@@ -183,14 +229,50 @@ export function ScheduleDetailsPanel({
     if (!res.ok) toast.error(res.error);
   };
 
-  const setPercentComplete = (percentComplete: number) => {
-    if (readOnly || !selectedActivity) return;
-    const res = onDispatch({
-      type: 'setPercentComplete',
-      activityId: selectedActivity.id,
-      percentComplete,
-    });
+  const run = (command: ScheduleCommand) => {
+    if (readOnly) return;
+    const res = onDispatch(command);
     if (!res.ok) toast.error(res.error);
+  };
+
+  const setPercentComplete = (percentComplete: number) => {
+    if (!selectedActivity) return;
+    run({ type: 'setPercentComplete', activityId: selectedActivity.id, percentComplete });
+  };
+
+  // R10: the Status select goes through the progress rules, not a bare status change.
+  const setActivityStatus = (status: ActivityStatus) => {
+    if (!selectedActivity || status === selectedActivity.status) return;
+    run({ type: 'setActivityStatus', activityId: selectedActivity.id, status });
+  };
+
+  // R7–R9: a picked day (or an empty field, which clears) gets the calendar's time of day in the
+  // command. An unchanged day dispatches nothing, so an imported time of day is kept.
+  const setActualDate = (field: 'start' | 'finish', draft: string) => {
+    if (!selectedActivity) return;
+    const stored = field === 'start' ? selectedActivity.actualStart : selectedActivity.actualFinish;
+    if (draft === toDateValue(stored)) return;
+    run({
+      type: 'setActualDate',
+      activityId: selectedActivity.id,
+      field,
+      date: draft === '' ? null : draft,
+    });
+  };
+
+  // R6: the remaining duration in days, sent as working minutes on the activity's calendar.
+  const setRemainingDuration = (draft: string) => {
+    if (!selectedActivity) return;
+    const num = Number.parseFloat(draft);
+    if (!Number.isFinite(num)) return;
+    const minutes = Math.round(num * dayMinutes);
+    if (
+      minutes === selectedActivity.remainingDuration ||
+      draft.trim() === minutesToDays(selectedActivity.remainingDuration, hoursPerDay)
+    ) {
+      return;
+    }
+    run({ type: 'setRemainingDuration', activityId: selectedActivity.id, minutes });
   };
 
   const useCalculated = document.settings.displayMode === 'calculated' && summary !== null;
@@ -220,10 +302,11 @@ export function ScheduleDetailsPanel({
   const isMilestone =
     selectedActivity?.type === 'start_milestone' || selectedActivity?.type === 'finish_milestone';
 
+  // The % the edit sets (R5): physical for the physical and units types, duration otherwise.
   const currentPercent = selectedActivity
-    ? selectedActivity.percent.type === 'physical'
-      ? (selectedActivity.percent.physical ?? 0)
-      : (selectedActivity.percent.duration ?? 0)
+    ? selectedActivity.percent.type === 'duration'
+      ? (selectedActivity.percent.duration ?? 0)
+      : (selectedActivity.percent.physical ?? 0)
     : 0;
 
   return (
@@ -356,9 +439,7 @@ export function ScheduleDetailsPanel({
                   id={`${baseId}-status`}
                   disabled={readOnly}
                   value={selectedActivity!.status}
-                  onChange={(event) =>
-                    updateActivity({ status: event.target.value as ActivityStatus })
-                  }
+                  onChange={(event) => setActivityStatus(event.target.value as ActivityStatus)}
                   className={FIELD_CLASSES}
                 >
                   <option value="not_started">Not started</option>
@@ -417,20 +498,15 @@ export function ScheduleDetailsPanel({
                 <Label htmlFor={`${baseId}-remdur`} className="text-2xs text-muted-foreground">
                   Remaining duration (days)
                 </Label>
-                <input
+                <DraftInput
                   id={`${baseId}-remdur`}
                   type="number"
                   min={0}
                   step="0.5"
                   disabled={readOnly || isMilestone}
                   value={minutesToDays(selectedActivity!.remainingDuration, hoursPerDay)}
-                  onChange={(event) => {
-                    const num = Number.parseFloat(event.target.value);
-                    if (Number.isFinite(num) && num >= 0) {
-                      updateActivity({ remainingDuration: Math.round(num * dayMinutes) });
-                    }
-                  }}
-                  className={FIELD_CLASSES}
+                  storedKey={`${selectedActivity!.id}:${selectedActivity!.remainingDuration}:${hoursPerDay}`}
+                  onCommit={setRemainingDuration}
                 />
               </div>
 
@@ -438,17 +514,13 @@ export function ScheduleDetailsPanel({
                 <Label htmlFor={`${baseId}-actstart`} className="text-2xs text-muted-foreground">
                   Actual start
                 </Label>
-                <input
+                <DraftInput
                   id={`${baseId}-actstart`}
                   type="date"
                   disabled={readOnly}
                   value={toDateValue(selectedActivity!.actualStart)}
-                  onChange={(event) =>
-                    updateActivity({
-                      actualStart: event.target.value ? `${event.target.value}T08:00` : null,
-                    })
-                  }
-                  className={FIELD_CLASSES}
+                  storedKey={`${selectedActivity!.id}:${selectedActivity!.actualStart}`}
+                  onCommit={(draft) => setActualDate('start', draft)}
                 />
               </div>
 
@@ -456,17 +528,13 @@ export function ScheduleDetailsPanel({
                 <Label htmlFor={`${baseId}-actfinish`} className="text-2xs text-muted-foreground">
                   Actual finish
                 </Label>
-                <input
+                <DraftInput
                   id={`${baseId}-actfinish`}
                   type="date"
                   disabled={readOnly}
                   value={toDateValue(selectedActivity!.actualFinish)}
-                  onChange={(event) =>
-                    updateActivity({
-                      actualFinish: event.target.value ? `${event.target.value}T17:00` : null,
-                    })
-                  }
-                  className={FIELD_CLASSES}
+                  storedKey={`${selectedActivity!.id}:${selectedActivity!.actualFinish}`}
+                  onCommit={(draft) => setActualDate('finish', draft)}
                 />
               </div>
 

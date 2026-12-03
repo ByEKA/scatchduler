@@ -858,4 +858,32 @@ describe('useScheduleEditor', () => {
     });
     expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
   });
+
+  it('records no undo step for a progress command that changes nothing', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const initialDocument = chainDocument(false);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({ schedule, initialDocument, initialRevision: schedule.dataRevision }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+
+    act(() => {
+      const res = result.current.dispatch({
+        type: 'setActualDate',
+        activityId: 'a1',
+        field: 'finish',
+        date: null,
+      });
+      expect(res).toMatchObject({ ok: true, forward: [], stale: false });
+    });
+    expect(result.current.document).toBe(initialDocument);
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.stale).toBe(false);
+  });
 });

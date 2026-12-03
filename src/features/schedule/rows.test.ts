@@ -185,4 +185,33 @@ describe('buildVisibleRows', () => {
     expect(byKey.get('act:late')).toMatchObject({ isCritical: false, isNearCritical: false });
     expect(byKey.get('act:open')).toMatchObject({ isCritical: true, isNearCritical: false });
   });
+
+  it('shows the % a % complete edit sets: physical for the physical and units types (R5)', () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'dur',
+          code: 'A1000',
+          order: 0,
+          percent: { duration: 50, physical: 30, type: 'duration' },
+        }),
+        makeActivity({
+          id: 'phys',
+          code: 'A1010',
+          order: 1,
+          percent: { duration: 50, physical: 30, type: 'physical' },
+        }),
+        makeActivity({
+          id: 'units',
+          code: 'A1020',
+          order: 2,
+          percent: { duration: 0, physical: 40, type: 'units' },
+        }),
+      ],
+    });
+    const byKey = new Map(buildVisibleRows(doc, null, {}, new Set()).map((r) => [r.key, r]));
+    expect(byKey.get('act:dur')?.percentComplete).toBe(50);
+    expect(byKey.get('act:phys')?.percentComplete).toBe(30);
+    expect(byKey.get('act:units')?.percentComplete).toBe(40);
+  });
 });

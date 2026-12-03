@@ -7,8 +7,14 @@ import {
   record,
   redo,
   undo,
+  type ScheduleCommand,
 } from '@/features/schedule/commands';
-import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
+import {
+  makeActivity,
+  makeDocument,
+  makeRelationship,
+  makeStandardCalendar,
+} from '@/engine/testing';
 
 describe('schedule commands and Undo/Redo (S12)', () => {
   it('auto-generates next code on addActivity and cascades relationships on delete with exact Undo/Redo', () => {
@@ -333,5 +339,158 @@ describe('schedule commands and Undo/Redo (S12)', () => {
     expect(
       applyCommand(doc, { type: 'setPercentComplete', activityId: 'zz', percentComplete: 50 }),
     ).toEqual({ ok: false, error: 'Activity not found.' });
+  });
+
+  it('a Status select change that fills an actual date needs a status date (R7)', () => {
+    const dates = { start: '2026-01-05T08:00', finish: '2026-01-09T17:00' };
+    const base = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          originalDuration: 2400,
+          sourceDates: {
+            planned: dates,
+            early: dates,
+            late: { start: null, finish: null },
+            remaining: { start: null, finish: null },
+            totalFloat: null,
+            freeFloat: null,
+          },
+        }),
+      ],
+    });
+    const doc = { ...base, settings: { ...base.settings, statusDate: null } };
+    const needed = {
+      ok: false,
+      error: 'Set the status date in Settings before entering actual dates.',
+    };
+    expect(
+      applyCommand(doc, { type: 'setActivityStatus', activityId: 'a', status: 'completed' }),
+    ).toEqual(needed);
+    expect(
+      applyCommand(doc, { type: 'setActivityStatus', activityId: 'a', status: 'not_started' }),
+    ).toMatchObject({ ok: true });
+    // A % edit keeps P4 core D13: it fills uncapped dates without a status date.
+    expect(
+      applyCommand(doc, { type: 'setPercentComplete', activityId: 'a', percentComplete: 50 }),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('setActualDate, setRemainingDuration and setActivityStatus are one stale undo step each and return errors as messages', () => {
+    const doc = makeDocument({
+      activities: [makeActivity({ id: 'a', code: 'A', originalDuration: 2400 })],
+    });
+    const started = applyCommand(doc, {
+      type: 'setActualDate',
+      activityId: 'a',
+      field: 'start',
+      date: '2026-01-05',
+    });
+    expect(started).toMatchObject({ ok: true, stale: true, selectId: 'a' });
+    expect(
+      applyCommand(doc, {
+        type: 'setActualDate',
+        activityId: 'a',
+        field: 'start',
+        date: '2026-01-06',
+      }),
+    ).toEqual({
+      ok: false,
+      error: "Actual dates can't be after the status date (05.01.2026 08:00).",
+    });
+    expect(
+      applyCommand(doc, { type: 'setRemainingDuration', activityId: 'a', minutes: 60 }),
+    ).toEqual({
+      ok: false,
+      error: 'Remaining duration can be changed only on an activity in progress.',
+    });
+    expect(
+      applyCommand(doc, { type: 'setActivityStatus', activityId: 'a', status: 'completed' }),
+    ).toMatchObject({ ok: true, stale: true });
+  });
+
+  it('setActualDate stores the time of day of the activity’s own calendar, not the default one (R7)', () => {
+    const earlyDay = () => [
+      { start: 420, finish: 720 },
+      { start: 780, finish: 960 },
+    ];
+    const early = makeStandardCalendar('cal:early', {
+      name: 'Early',
+      week: [[], earlyDay(), earlyDay(), earlyDay(), earlyDay(), earlyDay(), []],
+    });
+    const doc = makeDocument({
+      calendars: [makeStandardCalendar('cal:standard'), early],
+      settings: { ...makeDocument().settings, statusDate: '2026-01-08T07:00' },
+      activities: [
+        makeActivity({ id: 'a', code: 'A', calendarId: 'cal:early', originalDuration: 2400 }),
+      ],
+    });
+    expect(doc.settings.defaultCalendarId).toBe('cal:standard');
+
+    const started = applyCommand(doc, {
+      type: 'setActualDate',
+      activityId: 'a',
+      field: 'start',
+      date: '2026-01-05',
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    expect(started.document.activities[0]).toMatchObject({
+      status: 'in_progress',
+      actualStart: '2026-01-05T07:00',
+    });
+
+    const finished = applyCommand(started.document, {
+      type: 'setActualDate',
+      activityId: 'a',
+      field: 'finish',
+      date: '2026-01-07',
+    });
+    expect(finished.ok).toBe(true);
+    if (!finished.ok) return;
+    expect(finished.document.activities[0]).toMatchObject({
+      status: 'completed',
+      actualStart: '2026-01-05T07:00',
+      actualFinish: '2026-01-07T16:00',
+    });
+
+    // 07:00 on the status date's own day is not after the status date; 08:00 would be.
+    expect(
+      applyCommand(doc, {
+        type: 'setActualDate',
+        activityId: 'a',
+        field: 'start',
+        date: '2026-01-08',
+      }),
+    ).toMatchObject({ ok: true, stale: true });
+  });
+
+  it('a progress command that changes nothing is an empty result, not a stale undo step', () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          originalDuration: 2400,
+          percent: { duration: 0, physical: 0, type: 'duration' },
+        }),
+      ],
+    });
+    const commands: ScheduleCommand[] = [
+      { type: 'setActualDate', activityId: 'a', field: 'finish', date: null },
+      { type: 'setActualDate', activityId: 'a', field: 'start', date: null },
+      { type: 'setActivityStatus', activityId: 'a', status: 'not_started' },
+    ];
+    for (const command of commands) {
+      expect(applyCommand(doc, command)).toEqual({
+        ok: true,
+        document: doc,
+        forward: [],
+        inverse: [],
+        stale: false,
+        selectId: 'a',
+      });
+    }
   });
 });
