@@ -2,7 +2,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tan
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, ChevronRight, Diamond, Folder, FolderOpen, Repeat } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactElement, RefObject, UIEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactElement, RefObject, UIEvent } from 'react';
 import { toast } from 'sonner';
 import type { ActivityStatus, ScheduleDocument, WallClock } from '@/data/schedule-types';
 import type { CommandResult, ScheduleCommand } from '@/features/schedule/commands';
@@ -41,12 +41,21 @@ export type EditableGridColumn =
 
 export interface ScheduleGridProps {
   rows: readonly VisibleRow[];
+  /** The selection's anchor: keyboard navigation moves from it. */
   selectedKey: string | null;
+  /** Every selected row (R25); rows in it are marked selected, besides `selectedKey`. */
+  selectedKeys?: ReadonlySet<string>;
   showCritical?: boolean;
   mode?: 'view' | 'edit';
   document?: ScheduleDocument;
   onDispatch?: (command: ScheduleCommand) => CommandResult;
   onSelectKey(key: string | null): void;
+  /** Ctrl/Cmd+click toggles an activity, Shift+click selects a range from the anchor (R25). */
+  onSelectRow?(key: string, mode: 'single' | 'toggle' | 'range'): void;
+  /** Ctrl/Cmd+A while the grid has focus, with the visible rows' keys in order (R25). */
+  onSelectAll?(orderedKeys: readonly string[]): void;
+  /** Esc while the grid has focus (R25). */
+  onClearSelection?(): void;
   onToggleWbs(wbsId: string): void;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
   onScroll?: (scrollTop: number) => void;
@@ -118,6 +127,13 @@ const STATUS_OPTIONS = ACTIVITY_STATUSES.map((value) => ({
 /** The `YYYY-MM-DD` day of a stored actual date, as a date input shows it, or `''`. */
 function dateInputValue(wc: WallClock | null): string {
   return wc === null ? '' : wc.slice(0, 10);
+}
+
+function isFormField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+  );
 }
 
 function isMilestoneRow(row: VisibleRow): boolean {
@@ -208,11 +224,15 @@ function RowTypeIcon({ row }: { row: VisibleRow }): ReactElement | null {
 export function ScheduleGrid({
   rows,
   selectedKey,
+  selectedKeys,
   showCritical = true,
   mode = 'view',
   document,
   onDispatch,
   onSelectKey,
+  onSelectRow,
+  onSelectAll,
+  onClearSelection,
   onToggleWbs,
   scrollContainerRef,
   onScroll,
@@ -737,11 +757,17 @@ export function ScheduleGrid({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement | null;
-    if (
-      target !== null &&
-      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
-    ) {
+    if (isFormField(event.target)) return;
+
+    // R25: Ctrl/Cmd+A selects every visible activity, Esc clears the selection.
+    if (onSelectAll && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      onSelectAll(rows.map((r) => r.key));
+      return;
+    }
+
+    if (onClearSelection && event.key === 'Escape') {
+      onClearSelection();
       return;
     }
 
@@ -792,6 +818,16 @@ export function ScheduleGrid({
     }
   };
 
+  // R25: a plain click selects only that row; Ctrl/Cmd and Shift clicks multi-select activities.
+  const handleRowClick = (event: MouseEvent<HTMLDivElement>, key: string) => {
+    if (onSelectRow && (event.ctrlKey || event.metaKey)) onSelectRow(key, 'toggle');
+    else if (onSelectRow && event.shiftKey) {
+      // Shift+click selects rows, not the text between two clicks.
+      window.getSelection()?.removeAllRanges();
+      onSelectRow(key, 'range');
+    } else onSelectKey(key);
+  };
+
   const virtualItems = virtualizer.getVirtualItems();
 
   return (
@@ -800,6 +836,7 @@ export function ScheduleGrid({
       role="treegrid"
       aria-label="Schedule activities"
       aria-rowcount={rows.length + 1}
+      aria-multiselectable={onSelectRow ? true : undefined}
       tabIndex={0}
       onScroll={handleScroll}
       onKeyDown={handleKeyDown}
@@ -847,7 +884,7 @@ export function ScheduleGrid({
             {virtualItems.map((virtualRow) => {
               const row = tableRows[virtualRow.index]!;
               const item = row.original;
-              const isSelected = item.key === selectedKey;
+              const isSelected = item.key === selectedKey || (selectedKeys?.has(item.key) ?? false);
               return (
                 <div
                   key={row.id}
@@ -857,7 +894,7 @@ export function ScheduleGrid({
                   aria-level={item.depth + 1}
                   aria-expanded={item.kind === 'wbs' ? !item.isCollapsed : undefined}
                   aria-selected={isSelected}
-                  onClick={() => onSelectKey(item.key)}
+                  onClick={(event) => handleRowClick(event, item.key)}
                   onKeyDown={(event) => {
                     if (event.key === ' ') {
                       event.preventDefault();

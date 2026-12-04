@@ -65,6 +65,8 @@ export interface ScheduleGanttProps {
   onDispatch?(command: ScheduleCommand): unknown;
   onZoomChange(zoom: GanttZoom): void;
   onSelectKey(key: string | null): void;
+  /** Ctrl/Cmd+click on a bar toggles its activity in the selection (R25). */
+  onSelectRow?(key: string, mode: 'single' | 'toggle' | 'range'): void;
   scrollTop: number;
   onScrollTopChange(scrollTop: number): void;
 }
@@ -145,6 +147,7 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
       onDispatch,
       onZoomChange,
       onSelectKey,
+      onSelectRow,
       scrollTop,
       onScrollTopChange,
     },
@@ -431,7 +434,9 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
 
     const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
       if (event.button !== 0) return;
-      if (editMode) {
+      // Ctrl/Cmd+click selects (R25): it never starts a bar drag or a link.
+      const toggling = onSelectRow !== undefined && (event.ctrlKey || event.metaKey);
+      if (editMode && !toggling) {
         const { x, y } = getCanvasCoords(event.clientX, event.clientY);
         const target = hitTestGanttTarget(x, y, ganttRows, timescale, scrollLeft, scrollTop, true);
         if (target && target.kind !== 'bar-select') {
@@ -547,7 +552,8 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
       const { x, y } = getCanvasCoords(event.clientX, event.clientY);
       const hit = hitTestBar(x, y, ganttRows, timescale, scrollLeft, scrollTop);
       if (hit) {
-        onSelectKey(hit.key);
+        if (onSelectRow && (event.ctrlKey || event.metaKey)) onSelectRow(hit.key, 'toggle');
+        else onSelectKey(hit.key);
       }
     };
 

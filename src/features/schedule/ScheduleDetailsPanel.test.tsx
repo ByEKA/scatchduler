@@ -536,4 +536,30 @@ describe('ScheduleDetailsPanel', () => {
     expect(screen.getByLabelText('Actual finish')).toHaveValue('2026-01-13');
     expect(toastError).toHaveBeenCalledTimes(1);
   });
+
+  it('shows how many activities are selected (R25)', () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({ id: 'a1', code: 'A1000', name: 'Site prep' }),
+        makeActivity({ id: 'a2', code: 'A1010', name: 'Excavation', order: 1 }),
+        makeActivity({ id: 'a3', code: 'A1020', name: 'Backfill', order: 2 }),
+      ],
+    });
+    render(
+      <ScheduleDetailsPanel
+        document={doc}
+        summary={null}
+        rollups={{}}
+        selectedKey="act:a2"
+        selectedActivityCount={3}
+        mode="edit"
+        activeTab="details"
+        onTabChange={vi.fn()}
+        onClose={vi.fn()}
+        onJumpToActivity={vi.fn()}
+        onDispatch={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('3 activities selected')).toBeInTheDocument();
+  });
 });

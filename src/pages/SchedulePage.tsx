@@ -45,6 +45,7 @@ import { ScheduleSearch } from '@/features/schedule/ScheduleSearch';
 import { ScheduleStatusBar } from '@/features/schedule/ScheduleStatusBar';
 import { ScheduleToolbar } from '@/features/schedule/ScheduleToolbar';
 import { findMatchingActivityIds } from '@/features/schedule/search';
+import { selectedActivityIds } from '@/features/schedule/selection';
 import { SplitPane } from '@/features/schedule/SplitPane';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
 import { canEdit } from '@/features/workspaces/roles';
@@ -124,6 +125,19 @@ function ScheduleEditorWorkspace({
         filterActivityIds,
       ),
     [editor.collapsedWbsIds, editor.document, editor.rollups, editor.summary, filterActivityIds],
+  );
+
+  // R25: a Shift+click range runs over the rows shown now, in their order.
+  const orderedKeys = useMemo(() => visibleRows.map((r) => r.key), [visibleRows]);
+  const { selectRow } = editor;
+  const handleSelectRow = useCallback(
+    (key: string, mode: 'single' | 'toggle' | 'range') => selectRow(key, mode, orderedKeys),
+    [orderedKeys, selectRow],
+  );
+
+  const selectedActivityCount = useMemo(
+    () => selectedActivityIds(editor.selection).length,
+    [editor.selection],
   );
 
   const handleGanttScrollTop = useCallback((nextTop: number) => {
@@ -501,11 +515,15 @@ function ScheduleEditorWorkspace({
           <ScheduleGrid
             rows={visibleRows}
             selectedKey={editor.selectedKey}
+            selectedKeys={editor.selection.keys}
             showCritical={editor.showCritical}
             mode={editor.mode}
             document={editor.document}
             onDispatch={editor.dispatch}
             onSelectKey={editor.selectKey}
+            onSelectRow={handleSelectRow}
+            onSelectAll={editor.selectAll}
+            onClearSelection={editor.clearSelection}
             onToggleWbs={editor.toggleWbs}
             scrollContainerRef={gridScrollRef}
             onScroll={setScrollTop}
@@ -527,6 +545,7 @@ function ScheduleEditorWorkspace({
             onDispatch={editor.dispatch}
             onZoomChange={setZoom}
             onSelectKey={editor.selectKey}
+            onSelectRow={handleSelectRow}
             scrollTop={scrollTop}
             onScrollTopChange={handleGanttScrollTop}
           />
@@ -539,6 +558,7 @@ function ScheduleEditorWorkspace({
           summary={editor.summary}
           rollups={editor.rollups}
           selectedKey={editor.selectedKey}
+          selectedActivityCount={selectedActivityCount}
           mode={editor.mode}
           activeTab={detailsTab}
           onTabChange={setDetailsTab}

@@ -64,6 +64,7 @@ function makeEditor(overrides: Partial<ScheduleEditorController> = {}): Schedule
     isCalculating: false,
     isSaving: false,
     cycleError: null,
+    selection: { anchor: 'act:a1', keys: new Set(['act:a1']) },
     selectedKey: 'act:a1',
     selectedActivityId: 'a1',
     collapsedWbsIds: new Set(),
@@ -112,6 +113,9 @@ function makeEditor(overrides: Partial<ScheduleEditorController> = {}): Schedule
     discard: vi.fn(async () => undefined),
     downloadChanges: vi.fn(),
     selectKey: vi.fn(),
+    selectRow: vi.fn(),
+    selectAll: vi.fn(),
+    clearSelection: vi.fn(),
     jumpToActivity: vi.fn(),
     toggleWbs: vi.fn(),
     setShowCritical: vi.fn(),
@@ -259,6 +263,24 @@ describe('ScheduleToolbar', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
     await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
     expect(editor.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes every selected activity in one edit (R25)', async () => {
+    const user = userEvent.setup();
+    const editor = makeEditor({
+      mode: 'edit',
+      selectedKey: 'act:b',
+      selectedActivityId: 'b',
+      selection: { anchor: 'act:b', keys: new Set(['act:a', 'act:b']) },
+    });
+    renderToolbar({ editor });
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(editor.dispatch).toHaveBeenCalledTimes(1);
+    expect(editor.dispatch).toHaveBeenCalledWith({
+      type: 'deleteActivities',
+      activityIds: ['a', 'b'],
+    });
   });
 
   it('disables Discard and Done editing while a save runs', () => {

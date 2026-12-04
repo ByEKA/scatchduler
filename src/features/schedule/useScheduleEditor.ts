@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type {
   ComputedScheduleSummary,
@@ -20,6 +20,13 @@ import {
   type EditHistory,
   type ScheduleCommand,
 } from '@/features/schedule/commands';
+import {
+  EMPTY_SELECTION,
+  reduceSelection,
+  type RowSelection,
+  type SelectionAction,
+  pruneSelection,
+} from '@/features/schedule/selection';
 import { useSaveScheduleDocument } from '@/hooks/useScheduleDocument';
 import { useScheduleEngine } from '@/hooks/useScheduleEngine';
 import {
@@ -42,6 +49,9 @@ export interface ScheduleEditorState {
   isCalculating: boolean;
   isSaving: boolean;
   cycleError: SolverError | null;
+  /** The selected rows (R25): one WBS row, or one or more activities. */
+  selection: RowSelection;
+  /** The selection's anchor, the row the Details panel, the Gantt and the toolbar act on. */
   selectedKey: string | null; // 'wbs:{id}' | 'act:{id}'
   selectedActivityId: string | null;
   collapsedWbsIds: ReadonlySet<string>;
@@ -71,7 +81,20 @@ export interface ScheduleEditorState {
   save(): Promise<boolean>;
   discard(): Promise<void>;
   downloadChanges(): void; // saves the in-memory document as "{schedule name} - unsaved changes.json"
+  /** Selects only `key`; `null` clears the selection. The same as `selectRow(key, 'single')`. */
   selectKey(key: string | null): void;
+  /**
+   * Selects a row (R25): `toggle` adds or removes an activity, `range` selects the activities
+   * between the anchor and `key` in `orderedKeys` (the visible rows' keys, in order).
+   */
+  selectRow(
+    key: string,
+    mode: 'single' | 'toggle' | 'range',
+    orderedKeys?: readonly string[],
+  ): void;
+  /** Selects every activity among `orderedKeys` (the visible rows' keys). */
+  selectAll(orderedKeys: readonly string[]): void;
+  clearSelection(): void;
   jumpToActivity(activityId: string): void;
   toggleWbs(wbsId: string): void;
   setShowCritical(value: boolean): void;
@@ -144,7 +167,7 @@ export function useScheduleEditor({
   const [revisionConflict, setRevisionConflict] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [cycleError, setCycleError] = useState<SolverError | null>(null);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selection, setSelection] = useState<RowSelection>(EMPTY_SELECTION);
   const [collapsedWbsIds, setCollapsedWbsIds] = useState<ReadonlySet<string>>(() => new Set());
   const [showCritical, setShowCritical] = useState(true);
   const [showLinks, setShowLinks] = useState(true);
@@ -313,13 +336,13 @@ export function useScheduleEditor({
       }
 
       if (result.selectId !== null) {
-        if (command.type === 'addWbsNode' || command.type === 'updateWbsNode') {
-          setSelectedKey(`wbs:${result.selectId}`);
-        } else {
-          setSelectedKey(`act:${result.selectId}`);
-        }
+        const key =
+          command.type === 'addWbsNode' || command.type === 'updateWbsNode'
+            ? `wbs:${result.selectId}`
+            : `act:${result.selectId}`;
+        setSelection(reduceSelection(EMPTY_SELECTION, { type: 'single', key }));
       } else if (command.type === 'deleteActivities' || command.type === 'deleteWbsNode') {
-        setSelectedKey(null);
+        setSelection(EMPTY_SELECTION);
         setDrivingPath(null);
       }
 
@@ -531,10 +554,35 @@ export function useScheduleEditor({
     saveFile(blob, `${schedule.name} - unsaved changes.json`);
   }, [schedule.name]);
 
-  const selectKey = useCallback((key: string | null) => {
-    setSelectedKey(key);
+  // Every selection change clears the driving path, which belongs to the selected activity.
+  const applySelection = useCallback((action: SelectionAction) => {
+    setSelection((prev) => reduceSelection(prev, action));
     setDrivingPath(null);
   }, []);
+
+  const selectRow = useCallback(
+    (key: string, mode: 'single' | 'toggle' | 'range', orderedKeys: readonly string[] = []) => {
+      if (mode === 'range') applySelection({ type: 'range', key, orderedKeys });
+      else if (mode === 'toggle') applySelection({ type: 'toggle', key });
+      else applySelection({ type: 'single', key });
+    },
+    [applySelection],
+  );
+
+  const selectAll = useCallback(
+    (orderedKeys: readonly string[]) => applySelection({ type: 'all', orderedKeys }),
+    [applySelection],
+  );
+
+  const clearSelection = useCallback(() => applySelection({ type: 'clear' }), [applySelection]);
+
+  const selectKey = useCallback(
+    (key: string | null) => {
+      if (key === null) clearSelection();
+      else selectRow(key, 'single');
+    },
+    [clearSelection, selectRow],
+  );
 
   const jumpToActivity = useCallback((activityId: string) => {
     const currentDoc = docRef.current;
@@ -557,7 +605,7 @@ export function useScheduleEditor({
       });
     }
 
-    setSelectedKey(`act:${activityId}`);
+    setSelection(reduceSelection(EMPTY_SELECTION, { type: 'single', key: `act:${activityId}` }));
   }, []);
 
   const toggleWbs = useCallback((wbsId: string) => {
@@ -569,6 +617,15 @@ export function useScheduleEditor({
     });
   }, []);
 
+  // Keys of rows Undo or a delete removed drop out, so counts and Delete see only real rows.
+  const liveSelection = useMemo(() => {
+    const activityIds = new Set(document.activities.map((a) => a.id));
+    const wbsIds = new Set(document.wbs.map((w) => w.id));
+    return pruneSelection(selection, (key) =>
+      key.startsWith('act:') ? activityIds.has(key.slice(4)) : wbsIds.has(key.slice(4)),
+    );
+  }, [selection, document.activities, document.wbs]);
+  const selectedKey = liveSelection.anchor;
   const selectedActivityId = selectedActivityFromKey(selectedKey);
 
   const toggleDrivingPath = useCallback(async (): Promise<void> => {
@@ -604,6 +661,7 @@ export function useScheduleEditor({
     isCalculating,
     isSaving,
     cycleError,
+    selection: liveSelection,
     selectedKey,
     selectedActivityId,
     collapsedWbsIds,
@@ -631,6 +689,9 @@ export function useScheduleEditor({
     discard,
     downloadChanges,
     selectKey,
+    selectRow,
+    selectAll,
+    clearSelection,
     jumpToActivity,
     toggleWbs,
     setShowCritical,

@@ -30,6 +30,8 @@ export interface ScheduleDetailsPanelProps {
   summary: ComputedScheduleSummary | null;
   rollups: Record<string, ComputedWbsRollup>;
   selectedKey: string | null;
+  /** How many activities are selected (R25); above 1 the panel shows the count, not one activity. */
+  selectedActivityCount?: number;
   mode: 'view' | 'edit';
   activeTab: DetailsTab;
   onTabChange(tab: DetailsTab): void;
@@ -188,6 +190,7 @@ export function ScheduleDetailsPanel({
   summary,
   rollups,
   selectedKey,
+  selectedActivityCount = 0,
   mode,
   activeTab,
   onTabChange,
@@ -198,6 +201,7 @@ export function ScheduleDetailsPanel({
 }: ScheduleDetailsPanelProps): ReactElement {
   const baseId = useId();
   const readOnly = mode !== 'edit';
+  const multiSelected = selectedActivityCount > 1;
 
   const selectedActivity: ScheduleActivity | null =
     selectedKey !== null && selectedKey.startsWith('act:')
@@ -348,7 +352,7 @@ export function ScheduleDetailsPanel({
             </button>
           </div>
 
-          {selectedActivity !== null && (
+          {!multiSelected && selectedActivity !== null && (
             <span className="truncate font-medium text-foreground">
               <span className="font-mono text-muted-foreground">{selectedActivity.code}</span>
               {' · '}
@@ -377,7 +381,11 @@ export function ScheduleDetailsPanel({
 
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {selectedActivity === null && selectedWbs === null ? (
+        {multiSelected ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            {`${selectedActivityCount} activities selected`}
+          </p>
+        ) : selectedActivity === null && selectedWbs === null ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             Select an activity to inspect its details.
           </p>

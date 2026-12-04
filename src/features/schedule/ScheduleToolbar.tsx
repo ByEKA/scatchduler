@@ -45,6 +45,7 @@ import type { Schedule, WorkspaceSummary } from '@/data/types';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
 import { ScheduleSettingsPopover } from '@/features/schedule/ScheduleSettingsPopover';
+import { selectedActivityIds } from '@/features/schedule/selection';
 import type { ScheduleEditorController } from '@/features/schedule/useScheduleEditor';
 import { WarningsPopover } from '@/features/schedule/WarningsPopover';
 import { canEdit, isOwner, VIEWER_HINT } from '@/features/workspaces/roles';
@@ -134,13 +135,14 @@ export function ScheduleToolbar({
     if (!res.ok) toast.error(res.error);
   };
 
+  // R25: every selected activity goes in one deleteActivities, one undo step; a WBS row is only
+  // ever selected on its own.
   const handleDeleteSelected = () => {
     if (editor.selectedKey === null) return;
     if (editor.selectedKey.startsWith('act:')) {
-      const res = editor.dispatch({
-        type: 'deleteActivities',
-        activityIds: [editor.selectedKey.slice(4)],
-      });
+      const activityIds = selectedActivityIds(editor.selection);
+      if (activityIds.length === 0) return;
+      const res = editor.dispatch({ type: 'deleteActivities', activityIds });
       if (!res.ok) toast.error(res.error);
     } else if (editor.selectedKey.startsWith('wbs:')) {
       const res = editor.dispatch({

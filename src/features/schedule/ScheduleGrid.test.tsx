@@ -97,6 +97,39 @@ describe('ScheduleGrid', () => {
     expect(onToggleWbs).toHaveBeenCalledTimes(3);
   });
 
+  it('selects rows with Ctrl and Shift clicks and marks every selected row (R25)', () => {
+    const doc = makeDocument({
+      wbs: [{ id: 'w1', parentId: null, code: '1', name: 'Phase 1', order: 0 }],
+      activities: [
+        makeActivity({ id: 'a1', code: 'A1010', name: 'Excavation', wbsId: 'w1', order: 0 }),
+        makeActivity({ id: 'a2', code: 'A1020', name: 'Backfill', wbsId: 'w1', order: 1 }),
+      ],
+    });
+    const rows = buildVisibleRows(doc, null, {}, new Set());
+    const onSelectRow = vi.fn();
+    render(
+      <ScheduleGrid
+        rows={rows}
+        selectedKey="act:a1"
+        selectedKeys={new Set(['act:a1', 'act:a2'])}
+        onSelectKey={vi.fn()}
+        onSelectRow={onSelectRow}
+        onToggleWbs={vi.fn()}
+      />,
+    );
+    const grid = screen.getByRole('treegrid', { name: 'Schedule activities' });
+    const [wbsRow, a1Row, a2Row] = within(grid).getAllByRole('row').slice(1);
+    expect(wbsRow).toHaveAttribute('aria-selected', 'false');
+    expect(a1Row).toHaveAttribute('aria-selected', 'true');
+    expect(a2Row).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(a2Row!, { ctrlKey: true });
+    expect(onSelectRow).toHaveBeenLastCalledWith('act:a2', 'toggle');
+
+    fireEvent.click(a2Row!, { shiftKey: true });
+    expect(onSelectRow).toHaveBeenLastCalledWith('act:a2', 'range');
+  });
+
   it('shows the Progress and Baseline views’ columns', () => {
     const doc = makeDocument({
       activities: [
