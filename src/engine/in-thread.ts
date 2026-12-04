@@ -1,4 +1,5 @@
 import type { ComputedScheduleSummary, ScheduleDocument } from '@/data/schedule-types';
+import { compareSchedules } from './compare';
 import { rollup, solve, traceDrivingPath } from './index';
 import { progressAsPlanned } from './progress-update';
 import { NO_CALCULATED_SCHEDULE, type EngineSession } from './protocol';
@@ -32,6 +33,9 @@ export function createEngineSession(): EngineSession {
     },
     async progressAsPlanned(document, activityIds, statusDate) {
       return progressAsPlanned(document, activityIds, statusDate);
+    },
+    async compare(current, other) {
+      return compareSchedules(current, other);
     },
   };
 }

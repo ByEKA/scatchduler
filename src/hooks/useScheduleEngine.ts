@@ -4,6 +4,7 @@ import type {
   ComputedWbsRollup,
   DrivingPath,
   ProgressAsPlannedResult,
+  ScheduleComparison,
   ScheduleDocument,
   SolveResult,
   WallClock,
@@ -27,6 +28,7 @@ export function useScheduleEngine(): {
     activityIds: readonly string[] | 'all',
     statusDate: WallClock,
   ): Promise<ProgressAsPlannedResult>;
+  compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
   isCalculating: boolean;
 } {
   const clientRef = useRef<EngineClient | null>(null);
@@ -91,11 +93,19 @@ export function useScheduleEngine(): {
     [getClient],
   );
 
+  const compare = useCallback(
+    async (current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison> => {
+      return getClient().compare(current, other);
+    },
+    [getClient],
+  );
+
   return {
     solve,
     rollup,
     traceDrivingPath,
     progressAsPlanned,
+    compare,
     isCalculating,
   };
 }

@@ -3,6 +3,7 @@ import type {
   ComputedWbsRollup,
   DrivingPath,
   ProgressAsPlannedResult,
+  ScheduleComparison,
   ScheduleDocument,
   SolveResult,
   WallClock,
@@ -47,6 +48,7 @@ export interface EngineClient {
     activityIds: readonly string[] | 'all',
     statusDate: WallClock,
   ): Promise<ProgressAsPlannedResult>;
+  compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
   cancel(): void;
   dispose(): void;
 }
@@ -106,6 +108,8 @@ function runInThread(session: EngineSession, request: Outgoing): Promise<unknown
       return session.traceDrivingPath(request.activityId);
     case 'progressAsPlanned':
       return session.progressAsPlanned(request.document, request.activityIds, request.statusDate);
+    case 'compare':
+      return session.compare(request.current, request.other);
   }
 }
 
@@ -118,6 +122,8 @@ function extractWorkerResult(response: Extract<EngineResponse, { ok: true }>): u
     case 'traceDrivingPath':
       return response.path;
     case 'progressAsPlanned':
+      return response.result;
+    case 'compare':
       return response.result;
   }
 }
@@ -264,6 +270,9 @@ export function createEngineClient(
         activityIds,
         statusDate,
       })) as ProgressAsPlannedResult;
+    },
+    async compare(current, other) {
+      return (await send({ op: 'compare', current, other })) as ScheduleComparison;
     },
     cancel() {
       close('cancelled');

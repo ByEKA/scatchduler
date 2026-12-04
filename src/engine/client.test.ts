@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { solve } from '@/engine';
 import { createEngineClient, EngineClientError, type WorkerLike } from '@/engine/client';
+import { compareSchedules } from '@/engine/compare';
 import { progressAsPlanned } from '@/engine/progress-update';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 
@@ -109,6 +110,30 @@ describe('engine client', () => {
     const client = createEngineClient({ createWorker: () => null });
     await expect(client.progressAsPlanned(doc, 'all', '2026-01-14T08:00')).resolves.toEqual(
       progressAsPlanned(doc, 'all', '2026-01-14T08:00'),
+    );
+    client.dispose();
+  });
+
+  it('compares a schedule with another via the in-thread fallback (R15–R18)', async () => {
+    const calculated = (durations: Record<string, number>) => {
+      const ids = Object.keys(durations);
+      const base = makeDocument({
+        activities: ids.map((id) =>
+          makeActivity({ id, code: id.toUpperCase(), originalDuration: durations[id] }),
+        ),
+        relationships: ids
+          .slice(1)
+          .map((id, i) => makeRelationship({ predecessorId: ids[i]!, successorId: id })),
+      });
+      const solved = solve(base, { calculatedAt: '2026-01-01T00:00:00.000Z' });
+      if (!solved.ok) throw new Error(solved.error.message);
+      return { ...base, computed: solved.summary };
+    };
+    const current = calculated({ a: 2400, b: 2400, c: 2400 });
+    const baseline = calculated({ a: 2400, b: 1920, c: 2400 });
+    const client = createEngineClient({ createWorker: () => null });
+    await expect(client.compare(current, baseline)).resolves.toEqual(
+      compareSchedules(current, baseline),
     );
     client.dispose();
   });

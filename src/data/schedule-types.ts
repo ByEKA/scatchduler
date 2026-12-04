@@ -134,6 +134,37 @@ export interface ProgressAsPlannedResult {
   counts: { completed: number; inProgress: number; unchanged: number };
 }
 
+/**
+ * One activity compared with its match in another schedule (R16, R17, spec §5.1). The baseline
+ * dates are the other schedule's shown dates. Variances are working minutes on the current
+ * activity's calendar, signed as in P6: working time from the current date to the baseline date,
+ * so negative means later than the baseline. A variance is `null` when either date is missing.
+ */
+export interface ActivityComparison {
+  baselineStart: WallClock | null;
+  baselineFinish: WallClock | null;
+  startVariance: number | null;
+  finishVariance: number | null;
+}
+
+/**
+ * A schedule compared with another by activity code (R15–R18, spec §5.1). `activities` is keyed by
+ * the current activity id and lists matched activities only. `added` counts current activities
+ * without a match, `removed` the other schedule's codes without a match, and `duplicateCodes` the
+ * distinct codes that appear more than once on either side. `baselineFinish` and `forecastFinish`
+ * are the latest shown finish of the other and the current schedule; `finishVariance` is measured
+ * on the current schedule's default calendar, signed as the activity variances.
+ */
+export interface ScheduleComparison {
+  activities: Record<string, ActivityComparison>;
+  added: number;
+  removed: number;
+  duplicateCodes: number;
+  baselineFinish: WallClock | null;
+  forecastFinish: WallClock | null;
+  finishVariance: number | null;
+}
+
 export interface ScheduleRelationship {
   id: string;
   predecessorId: string;

@@ -18,8 +18,9 @@ import { toMinutes } from '@/engine/time';
  * The calendar an activity's working time is measured on, as the solve resolves it: the 24-hour
  * calendar for elapsed activities, else its own calendar, the schedule's default calendar, or the
  * first one. Each calendar is compiled once per call. `null` when the calendar has no working time.
+ * Also used by `compare.ts` for the variances (R17).
  */
-function calendarResolver(
+export function calendarResolver(
   document: ScheduleDocument,
 ): (activity: ScheduleActivity) => CompiledCalendar | null {
   const byId = new Map(document.calendars.map((calendar) => [calendar.id, calendar]));

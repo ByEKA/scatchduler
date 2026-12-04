@@ -45,6 +45,11 @@ async function handle(request: EngineRequest): Promise<void> {
         scope.postMessage({ id, ok: true, op: 'progressAsPlanned', result });
         return;
       }
+      case 'compare': {
+        const result = await session.compare(request.current, request.other);
+        scope.postMessage({ id, ok: true, op: 'compare', result });
+        return;
+      }
     }
   } catch (error) {
     scope.postMessage({ id, ok: false, message: messageOf(error) });

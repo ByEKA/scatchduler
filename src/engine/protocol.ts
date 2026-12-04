@@ -3,6 +3,7 @@ import type {
   ComputedWbsRollup,
   DrivingPath,
   ProgressAsPlannedResult,
+  ScheduleComparison,
   ScheduleDocument,
   SolveResult,
   WallClock,
@@ -33,13 +34,15 @@ export type EngineRequest =
       document: ScheduleDocument;
       activityIds: readonly string[] | 'all';
       statusDate: WallClock;
-    };
+    }
+  | { id: number; op: 'compare'; current: ScheduleDocument; other: ScheduleDocument };
 
 export type EngineResponse =
   | { id: number; ok: true; op: 'solve'; result: SolveResult }
   | { id: number; ok: true; op: 'rollup'; rollups: Record<string, ComputedWbsRollup> }
   | { id: number; ok: true; op: 'traceDrivingPath'; path: DrivingPath }
   | { id: number; ok: true; op: 'progressAsPlanned'; result: ProgressAsPlannedResult }
+  | { id: number; ok: true; op: 'compare'; result: ScheduleComparison }
   | { id: number; ok: false; message: string };
 
 export interface EngineSession {
@@ -55,4 +58,6 @@ export interface EngineSession {
     activityIds: readonly string[] | 'all',
     statusDate: WallClock,
   ): Promise<ProgressAsPlannedResult>;
+  /** Stateless: compares a schedule with another by activity code (R15–R18). */
+  compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
 }
