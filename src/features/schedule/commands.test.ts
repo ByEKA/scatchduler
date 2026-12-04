@@ -493,4 +493,69 @@ describe('schedule commands and Undo/Redo (S12)', () => {
       });
     }
   });
+
+  it('applyProgressUpdate sets the status date and every change in one undo step', () => {
+    const doc = makeDocument({
+      activities: [makeActivity({ id: 'a', code: 'A', originalDuration: 2400 })],
+    });
+    const change = {
+      status: 'in_progress' as const,
+      actualStart: '2026-01-05T08:00',
+      actualFinish: null,
+      remainingDuration: 1200,
+      percent: { duration: 50, physical: 50, type: 'duration' as const },
+    };
+    const result = applyCommand(doc, {
+      type: 'applyProgressUpdate',
+      statusDate: '2026-01-07T08:00',
+      changes: { a: change },
+    });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.document.settings.statusDate).toBe('2026-01-07T08:00');
+    expect(result.document.activities[0]).toMatchObject(change);
+    expect(result.stale).toBe(true);
+    const back = undo(
+      result.document,
+      record(emptyHistory(), {
+        command: {
+          type: 'applyProgressUpdate',
+          statusDate: '2026-01-07T08:00',
+          changes: { a: change },
+        },
+        forward: result.forward,
+        inverse: result.inverse,
+      }),
+    );
+    expect(back?.document).toEqual(doc);
+    expect(
+      applyCommand(doc, {
+        type: 'applyProgressUpdate',
+        statusDate: '2026-01-07T08:00',
+        changes: { x: change },
+      }),
+    ).toEqual({ ok: false, error: 'Activity not found.' });
+  });
+
+  it('applyProgressUpdate is one stale edit even when nothing is left to progress (§5.1, R12)', () => {
+    const doc = makeDocument({
+      activities: [makeActivity({ id: 'a', code: 'A', originalDuration: 2400 })],
+    });
+    const command = {
+      type: 'applyProgressUpdate' as const,
+      statusDate: doc.settings.statusDate!,
+      changes: {},
+    };
+    const result = applyCommand(doc, command);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.stale).toBe(true);
+    expect(result.selectId).toBeNull();
+    expect(result.forward).toEqual([{ op: 'settings', value: doc.settings }]);
+    expect(result.document.settings).toEqual(doc.settings);
+    expect(result.document.activities).toEqual(doc.activities);
+    const back = undo(
+      result.document,
+      record(emptyHistory(), { command, forward: result.forward, inverse: result.inverse }),
+    );
+    expect(back?.document).toEqual(doc);
+  });
 });

@@ -886,4 +886,98 @@ describe('useScheduleEditor', () => {
     expect(result.current.dirty).toBe(false);
     expect(result.current.stale).toBe(false);
   });
+
+  it('clears the moved status date when progress is applied as one edit (R12)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(false),
+          initialRevision: schedule.dataRevision,
+          pendingStatusDate: '2026-02-02T08:00',
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
+
+    const completed = {
+      status: 'completed' as const,
+      actualStart: '2026-01-05T08:00',
+      actualFinish: '2026-01-09T17:00',
+      remainingDuration: 0,
+      percent: { duration: 100, physical: 100, type: 'duration' as const },
+    };
+    act(() => {
+      const refused = result.current.dispatch({
+        type: 'applyProgressUpdate',
+        statusDate: '2026-02-02T08:00',
+        changes: { x: completed },
+      });
+      expect(refused).toEqual({ ok: false, error: 'Activity not found.' });
+    });
+    expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
+
+    act(() => {
+      const applied = result.current.dispatch({
+        type: 'applyProgressUpdate',
+        statusDate: '2026-02-02T08:00',
+        changes: { a1: completed },
+      });
+      expect(applied.ok).toBe(true);
+    });
+    expect(result.current.document.settings.statusDate).toBe('2026-02-02T08:00');
+    expect(result.current.document.activities[0]).toMatchObject(completed);
+    expect(result.current.movedStatusDate).toBeNull();
+  });
+
+  it('auto-calculates after an Apply that leaves nothing to progress at the moved status date (R12)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const engine = engineClient.createEngineClient({ createWorker: () => null });
+    const solveSpy = vi.spyOn(engine, 'solve');
+    vi.spyOn(engineClient, 'createEngineClient').mockReturnValue(engine);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(true),
+          initialRevision: schedule.dataRevision,
+          pendingStatusDate: '2026-02-02T08:00',
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
+    expect(solveSpy).not.toHaveBeenCalled();
+
+    // The dialog's default is the current (moved) status date; with nothing to progress the
+    // result has no changes, and Apply still is the edit that Auto-calculate follows.
+    act(() => {
+      const applied = result.current.dispatch({
+        type: 'applyProgressUpdate',
+        statusDate: '2026-02-02T08:00',
+        changes: {},
+      });
+      expect(applied).toMatchObject({ ok: true, stale: true });
+    });
+    expect(result.current.movedStatusDate).toBeNull();
+    expect(solveSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(result.current.summary?.statusDate).toBe('2026-02-02T08:00');
+    expect(result.current.document.settings.statusDate).toBe('2026-02-02T08:00');
+
+    // One undo step: Undo takes back the Apply and leaves the moved status date's edit.
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.document.settings.statusDate).toBe('2026-02-02T08:00');
+    expect(result.current.canUndo).toBe(true);
+  });
 });

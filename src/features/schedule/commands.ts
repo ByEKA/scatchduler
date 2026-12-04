@@ -10,6 +10,7 @@ import {
   type ScheduleRelationship,
   type ScheduleSettings,
   type ScheduleWbsNode,
+  type WallClock,
 } from '@/data/schedule-types';
 import type { ISODate } from '@/data/types';
 import {
@@ -48,6 +49,11 @@ export type ScheduleCommand =
   | { type: 'setActualDate'; activityId: string; field: 'start' | 'finish'; date: ISODate | null }
   | { type: 'setRemainingDuration'; activityId: string; minutes: number }
   | { type: 'setActivityStatus'; activityId: string; status: ActivityStatus }
+  | {
+      type: 'applyProgressUpdate';
+      statusDate: WallClock;
+      changes: Record<string, ProgressChanges>;
+    }
   | { type: 'deleteActivities'; activityIds: string[] }
   | { type: 'moveActivity'; activityId: string; wbsId: string | null; order: number }
   | { type: 'addWbsNode'; parentId: string | null; afterWbsId: string | null }
@@ -494,6 +500,41 @@ export function applyCommand(
         return { ok: false, error: STATUS_DATE_NEEDED };
       }
       return applyProgressChanges(document, existing, changes, newId);
+    }
+
+    case 'applyProgressUpdate': {
+      // R12, R13 (§5.1): the new status date and the progress as planned are one undoable, stale
+      // edit, even when nothing was left to progress, so Auto-calculate runs after every Apply.
+      const byId = new Map(document.activities.map((activity) => [activity.id, activity]));
+      const listed = Object.entries(command.changes);
+      if (listed.some(([id]) => !byId.has(id))) {
+        return { ok: false, error: 'Activity not found.' };
+      }
+      const forward: Patch[] = [
+        { op: 'settings', value: { ...document.settings, statusDate: command.statusDate } },
+      ];
+      const inverse: Patch[] = [{ op: 'settings', value: document.settings }];
+      for (const [id, changes] of listed) {
+        const existing = byId.get(id)!;
+        const updated: ScheduleActivity = {
+          ...existing,
+          status: changes.status,
+          actualStart: changes.actualStart,
+          actualFinish: changes.actualFinish,
+          remainingDuration: changes.remainingDuration,
+          percent: changes.percent,
+        };
+        forward.push({ op: 'set', collection: 'activities', id, value: updated });
+        inverse.push({ op: 'set', collection: 'activities', id, value: existing });
+      }
+      return {
+        ok: true,
+        document: applyPatches(document, forward),
+        forward,
+        inverse,
+        stale: true,
+        selectId: null,
+      };
     }
 
     case 'deleteActivities': {

@@ -13,6 +13,13 @@ export const ENGINE_TIMEZONES = [
 ];
 
 const ENGINE_TEST_ARGS = ['run', 'src/engine', '--passWithNoTests'];
+const BUDGET_TEST_FILE = 'src/engine/budget.test.ts';
+// The wall-clock budget test runs on its own after the rest, so other engine test files running in
+// parallel don't eat into its 300 ms (it failed at ~340 ms under that load, not when run alone).
+export const ENGINE_PASSES = [
+  [...ENGINE_TEST_ARGS, '--exclude', BUDGET_TEST_FILE],
+  ['run', BUDGET_TEST_FILE, '--passWithNoTests'],
+];
 
 export function resolveVitestEntry() {
   const requireFromHere = createRequire(import.meta.url);
@@ -21,17 +28,17 @@ export function resolveVitestEntry() {
   return join(dirname(packageJsonPath), typeof bin === 'string' ? bin : bin.vitest);
 }
 
-export function buildVitestCommand(tz) {
+export function buildVitestCommand(tz, testArgs = ENGINE_TEST_ARGS) {
   return {
     command: process.execPath,
-    args: [resolveVitestEntry(), ...ENGINE_TEST_ARGS],
+    args: [resolveVitestEntry(), ...testArgs],
     // vitest.config.ts sets TZ for the test workers from ENGINE_TEST_TZ; TZ alone would be overridden.
     options: { stdio: 'inherit', env: { ...process.env, TZ: tz, ENGINE_TEST_TZ: tz } },
   };
 }
 
-export function runForTimezone(tz, spawn = spawnSync) {
-  const { command, args, options } = buildVitestCommand(tz);
+export function runForTimezone(tz, spawn = spawnSync, testArgs = ENGINE_TEST_ARGS) {
+  const { command, args, options } = buildVitestCommand(tz, testArgs);
   const result = spawn(command, args, options);
   if (result.error) {
     console.error(
@@ -53,8 +60,10 @@ if (isMainModule(import.meta.url)) {
   }
   for (const tz of ENGINE_TIMEZONES) {
     console.log(`Running src/engine tests under TZ=${tz}`);
-    const code = runForTimezone(tz);
-    if (code !== 0) process.exit(code);
+    for (const testArgs of ENGINE_PASSES) {
+      const code = runForTimezone(tz, spawnSync, testArgs);
+      if (code !== 0) process.exit(code);
+    }
   }
   console.log(`Engine TZ check OK: ${ENGINE_TIMEZONES.length} time zones passed`);
 }

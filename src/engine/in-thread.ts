@@ -1,5 +1,6 @@
 import type { ComputedScheduleSummary, ScheduleDocument } from '@/data/schedule-types';
 import { rollup, solve, traceDrivingPath } from './index';
+import { progressAsPlanned } from './progress-update';
 import { NO_CALCULATED_SCHEDULE, type EngineSession } from './protocol';
 
 /**
@@ -28,6 +29,9 @@ export function createEngineSession(): EngineSession {
         throw new Error(NO_CALCULATED_SCHEDULE);
       }
       return traceDrivingPath(lastDocument, lastSummary, activityId);
+    },
+    async progressAsPlanned(document, activityIds, statusDate) {
+      return progressAsPlanned(document, activityIds, statusDate);
     },
   };
 }

@@ -53,8 +53,8 @@ export interface ScheduleEditorState {
   lastAnnouncement: string; // fed to aria-live="polite"
   /**
    * The status date Edit mode took from the schedule row (Release 1 R2). `null` again once a
-   * calculation succeeds, after Discard, and whenever the document no longer holds that date (after
-   * Undo; Redo brings it back).
+   * calculation succeeds, after an `applyProgressUpdate` edit, after Discard, and whenever the
+   * document no longer holds that date (after Undo; Redo brings it back).
    */
   movedStatusDate: WallClock | null;
   /** `options.calculate: false` skips Auto-calculate for this edit. */
@@ -282,6 +282,10 @@ export function useScheduleEditor({
     (command: ScheduleCommand, options?: { calculate?: boolean }): CommandResult => {
       const result = applyCommand(docRef.current, command);
       if (!result.ok) return result;
+      // Update progress answers the moved status date (R2, R12): the banner goes, even when
+      // nothing was left to progress. The document keeps that date, so the state is cleared here.
+      // The command is always one stale edit, so Auto-calculate follows below when it is on.
+      if (command.type === 'applyProgressUpdate') setMovedStatusDate(null);
       // A command that changes nothing (clearing an actual finish that isn't there) is no edit:
       // no undo step, and the dirty and stale flags stay as they are.
       if (result.forward.length === 0) return result;

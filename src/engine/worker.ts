@@ -36,6 +36,15 @@ async function handle(request: EngineRequest): Promise<void> {
         scope.postMessage({ id, ok: true, op: 'traceDrivingPath', path });
         return;
       }
+      case 'progressAsPlanned': {
+        const result = await session.progressAsPlanned(
+          request.document,
+          request.activityIds,
+          request.statusDate,
+        );
+        scope.postMessage({ id, ok: true, op: 'progressAsPlanned', result });
+        return;
+      }
     }
   } catch (error) {
     scope.postMessage({ id, ok: false, message: messageOf(error) });

@@ -124,6 +124,16 @@ export type ProgressChanges = Pick<
   'status' | 'actualStart' | 'actualFinish' | 'remainingDuration' | 'percent'
 >;
 
+/**
+ * The engine's "as planned" progress for a new status date (R11, spec §5.1): `changes` holds only
+ * the activities that change. WBS summaries, level-of-effort activities, completed activities and
+ * activities left as they are count as `unchanged`.
+ */
+export interface ProgressAsPlannedResult {
+  changes: Record<string, ProgressChanges>;
+  counts: { completed: number; inProgress: number; unchanged: number };
+}
+
 export interface ScheduleRelationship {
   id: string;
   predecessorId: string;

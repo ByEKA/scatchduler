@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ENGINE_PASSES,
   ENGINE_TIMEZONES,
   buildVitestCommand,
   resolveVitestEntry,
@@ -13,6 +14,13 @@ import {
 const ENGINE_ARGS = ['run', 'src/engine', '--passWithNoTests'];
 
 describe('test-engine-timezones', () => {
+  it('runs the wall-clock budget test on its own after the other engine tests', () => {
+    expect(ENGINE_PASSES).toEqual([
+      [...ENGINE_ARGS, '--exclude', 'src/engine/budget.test.ts'],
+      ['run', 'src/engine/budget.test.ts', '--passWithNoTests'],
+    ]);
+  });
+
   it('keeps the four engine time zones', () => {
     expect(ENGINE_TIMEZONES).toEqual([
       'UTC',

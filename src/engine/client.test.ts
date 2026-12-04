@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { solve } from '@/engine';
 import { createEngineClient, EngineClientError, type WorkerLike } from '@/engine/client';
+import { progressAsPlanned } from '@/engine/progress-update';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 
 function fakeWorker(): WorkerLike & { sent: unknown[]; terminated: boolean } {
@@ -85,5 +87,29 @@ describe('engine client', () => {
     ).rejects.toMatchObject({
       code: 'disposed',
     });
+  });
+
+  it('progresses activities as planned via the in-thread fallback (R13)', async () => {
+    const base = makeDocument({
+      activities: [
+        makeActivity({ id: 'a', code: 'A', originalDuration: 2400 }),
+        makeActivity({ id: 'b', code: 'B', originalDuration: 2400 }),
+        makeActivity({ id: 'c', code: 'C', originalDuration: 2400 }),
+        makeActivity({ id: 'm', code: 'M', type: 'finish_milestone' }),
+      ],
+      relationships: [
+        makeRelationship({ predecessorId: 'a', successorId: 'b' }),
+        makeRelationship({ predecessorId: 'b', successorId: 'c' }),
+        makeRelationship({ predecessorId: 'a', successorId: 'm' }),
+      ],
+    });
+    const solved = solve(base, { calculatedAt: '2026-01-01T00:00:00.000Z' });
+    if (!solved.ok) throw new Error(solved.error.message);
+    const doc = { ...base, computed: solved.summary };
+    const client = createEngineClient({ createWorker: () => null });
+    await expect(client.progressAsPlanned(doc, 'all', '2026-01-14T08:00')).resolves.toEqual(
+      progressAsPlanned(doc, 'all', '2026-01-14T08:00'),
+    );
+    client.dispose();
   });
 });

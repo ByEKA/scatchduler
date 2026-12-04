@@ -3,8 +3,10 @@ import type {
   ComputedScheduleSummary,
   ComputedWbsRollup,
   DrivingPath,
+  ProgressAsPlannedResult,
   ScheduleDocument,
   SolveResult,
+  WallClock,
 } from '@/data/schedule-types';
 import { createEngineClient, type EngineClient } from '@/engine/client';
 
@@ -20,6 +22,11 @@ export function useScheduleEngine(): {
     summary: ComputedScheduleSummary | null,
   ): Promise<Record<string, ComputedWbsRollup>>;
   traceDrivingPath(activityId: string): Promise<DrivingPath>;
+  progressAsPlanned(
+    document: ScheduleDocument,
+    activityIds: readonly string[] | 'all',
+    statusDate: WallClock,
+  ): Promise<ProgressAsPlannedResult>;
   isCalculating: boolean;
 } {
   const clientRef = useRef<EngineClient | null>(null);
@@ -73,10 +80,22 @@ export function useScheduleEngine(): {
     [getClient],
   );
 
+  const progressAsPlanned = useCallback(
+    async (
+      document: ScheduleDocument,
+      activityIds: readonly string[] | 'all',
+      statusDate: WallClock,
+    ): Promise<ProgressAsPlannedResult> => {
+      return getClient().progressAsPlanned(document, activityIds, statusDate);
+    },
+    [getClient],
+  );
+
   return {
     solve,
     rollup,
     traceDrivingPath,
+    progressAsPlanned,
     isCalculating,
   };
 }

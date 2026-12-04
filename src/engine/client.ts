@@ -2,8 +2,10 @@ import type {
   ComputedScheduleSummary,
   ComputedWbsRollup,
   DrivingPath,
+  ProgressAsPlannedResult,
   ScheduleDocument,
   SolveResult,
+  WallClock,
 } from '@/data/schedule-types';
 import type { ISODate, ISODateTime } from '@/data/types';
 import type { ImportModel } from './materialize';
@@ -40,6 +42,11 @@ export interface EngineClient {
     summary: ComputedScheduleSummary | null,
   ): Promise<Record<string, ComputedWbsRollup>>;
   traceDrivingPath(activityId: string): Promise<DrivingPath>;
+  progressAsPlanned(
+    document: ScheduleDocument,
+    activityIds: readonly string[] | 'all',
+    statusDate: WallClock,
+  ): Promise<ProgressAsPlannedResult>;
   cancel(): void;
   dispose(): void;
 }
@@ -97,6 +104,8 @@ function runInThread(session: EngineSession, request: Outgoing): Promise<unknown
       return session.rollup(request.document, request.summary);
     case 'traceDrivingPath':
       return session.traceDrivingPath(request.activityId);
+    case 'progressAsPlanned':
+      return session.progressAsPlanned(request.document, request.activityIds, request.statusDate);
   }
 }
 
@@ -108,6 +117,8 @@ function extractWorkerResult(response: Extract<EngineResponse, { ok: true }>): u
       return response.rollups;
     case 'traceDrivingPath':
       return response.path;
+    case 'progressAsPlanned':
+      return response.result;
   }
 }
 
@@ -245,6 +256,14 @@ export function createEngineClient(
     },
     async traceDrivingPath(activityId) {
       return (await send({ op: 'traceDrivingPath', activityId })) as DrivingPath;
+    },
+    async progressAsPlanned(document, activityIds, statusDate) {
+      return (await send({
+        op: 'progressAsPlanned',
+        document,
+        activityIds,
+        statusDate,
+      })) as ProgressAsPlannedResult;
     },
     cancel() {
       close('cancelled');

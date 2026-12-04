@@ -259,7 +259,7 @@ Selection is a pure reducer in `src/features/schedule/selection.ts`.
 - `useScheduleComparison(schedule, document, compareWithId)` loads the compared document read-only and runs `compare` in the worker; its query keys come from `query-keys.ts`.
 - `useCompareChoice`, `useGridView` and `useScheduleFilters` read and write local storage through `storage.ts`.
 - `useStartScheduleUpdate()` is the mutation for R21.
-- `useProgressAsPlanned()` calls the engine client.
+- `useScheduleEngine().progressAsPlanned` calls the engine client (plan Task 5; no separate hook).
 
 ### 5.4 Features
 
