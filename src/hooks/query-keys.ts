@@ -1,3 +1,4 @@
+import type { WallClock } from '@/data/schedule-types';
 import type { ID } from '@/data/types';
 
 /** How many projects Home lists under Recent projects. */
@@ -38,6 +39,17 @@ export const queryKeys = {
   /** One schedule's materialized ScheduleDocument snapshot keyed by id and revision (P4 spec §4.2). */
   scheduleDocument: (scheduleId: ID | undefined, revision: number | undefined) =>
     ['schedule-document', scheduleId, revision] as const,
+  /**
+   * The Update progress dialog's preview of "as planned" progress (Release 1 R12).
+   * `documentStamp` changes whenever the editor's document does, so a preview never outlives the
+   * document it was computed from.
+   */
+  progressPreview: (
+    scheduleId: ID,
+    statusDate: WallClock,
+    scope: 'selected' | 'all',
+    documentStamp: number,
+  ) => ['progress-preview', scheduleId, statusDate, scope, documentStamp] as const,
   /** Prefix of every program query. */
   allPrograms: () => ['programs'] as const,
   /** The programs of one workspace. */

@@ -1,4 +1,4 @@
-import { ArrowUpRight, X } from 'lucide-react';
+import { ArrowUpRight, CalendarCheck, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -39,6 +39,8 @@ export interface ScheduleDetailsPanelProps {
   onJumpToActivity(activityId: string): void;
   onDispatch(command: ScheduleCommand): CommandResult;
   relationshipsSlot?: ReactNode;
+  /** Opens Update progress; the button shows under the selection count in Edit mode (R25). */
+  onUpdateProgress?: () => void;
 }
 
 const MAX_NOTES_LENGTH = 4000;
@@ -198,6 +200,7 @@ export function ScheduleDetailsPanel({
   onJumpToActivity,
   onDispatch,
   relationshipsSlot,
+  onUpdateProgress,
 }: ScheduleDetailsPanelProps): ReactElement {
   const baseId = useId();
   const readOnly = mode !== 'edit';
@@ -382,9 +385,23 @@ export function ScheduleDetailsPanel({
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {multiSelected ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            {`${selectedActivityCount} activities selected`}
-          </p>
+          <div className="flex flex-col items-center gap-3 py-10">
+            <p className="text-center text-sm text-muted-foreground">
+              {`${selectedActivityCount} activities selected`}
+            </p>
+            {!readOnly && onUpdateProgress !== undefined && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="border-input bg-card dark:bg-card"
+                onClick={onUpdateProgress}
+              >
+                <CalendarCheck className="size-3.5" aria-hidden="true" />
+                Update progress…
+              </Button>
+            )}
+          </div>
         ) : selectedActivity === null && selectedWbs === null ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             Select an activity to inspect its details.

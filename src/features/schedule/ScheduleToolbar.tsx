@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  CalendarCheck,
   Check,
   FolderPlus,
   GitBranch,
@@ -67,6 +68,8 @@ export interface ScheduleToolbarProps {
   searchSlot?: ReactNode;
   /** The grid view select (R24), placed at the start of the right group. */
   viewSlot?: ReactNode;
+  /** Opens the Update progress dialog (Release 1 R12); its button shows in Edit mode. */
+  onUpdateProgress?: () => void;
 }
 
 const OUTLINE_CLASSES = 'border-input bg-card dark:bg-card';
@@ -97,6 +100,7 @@ export function ScheduleToolbar({
   warningsSlot,
   searchSlot,
   viewSlot,
+  onUpdateProgress,
 }: ScheduleToolbarProps): ReactElement {
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -323,6 +327,18 @@ export function ScheduleToolbar({
               <Trash2 className="size-3.5" aria-hidden="true" />
               Delete
             </Button>
+            {onUpdateProgress !== undefined && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className={OUTLINE_CLASSES}
+                onClick={onUpdateProgress}
+              >
+                <CalendarCheck className="size-3.5" aria-hidden="true" />
+                Update progress…
+              </Button>
+            )}
           </>
         )}
 

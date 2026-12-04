@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { ScheduleDocument } from '@/data/schedule-types';
+import type { ProgressChanges, ScheduleDocument, WallClock } from '@/data/schedule-types';
 import type { StatusDateChange } from '@/data/status-date';
 import type { Schedule, WorkspaceSummary } from '@/data/types';
 import { useDialogs } from '@/features/dialogs/DialogsProvider';
@@ -47,6 +47,7 @@ import { ScheduleToolbar } from '@/features/schedule/ScheduleToolbar';
 import { findMatchingActivityIds } from '@/features/schedule/search';
 import { selectedActivityIds } from '@/features/schedule/selection';
 import { SplitPane } from '@/features/schedule/SplitPane';
+import { UpdateProgressDialog } from '@/features/schedule/UpdateProgressDialog';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
 import { canEdit } from '@/features/workspaces/roles';
 import { useGridView } from '@/hooks/useGridView';
@@ -96,6 +97,7 @@ function ScheduleEditorWorkspace({
     () => readKey(UI_SCHEDULE_DETAILS_KEY) === '1',
   );
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('details');
+  const [updateProgressOpen, setUpdateProgressOpen] = useState(false);
 
   const toggleDetails = useCallback(() => {
     setDetailsOpen((prev) => {
@@ -135,9 +137,24 @@ function ScheduleEditorWorkspace({
     [orderedKeys, selectRow],
   );
 
-  const selectedActivityCount = useMemo(
-    () => selectedActivityIds(editor.selection).length,
-    [editor.selection],
+  const selectedIds = useMemo(() => selectedActivityIds(editor.selection), [editor.selection]);
+  const selectedActivityCount = selectedIds.length;
+
+  const openUpdateProgress = useCallback(() => setUpdateProgressOpen(true), []);
+
+  // R12: Apply sets the new status date and the progress as one undoable edit; Auto-calculate
+  // follows as for any edit.
+  const { dispatch } = editor;
+  const applyProgressUpdate = useCallback(
+    (statusDate: WallClock, changes: Record<string, ProgressChanges>) => {
+      const res = dispatch({ type: 'applyProgressUpdate', statusDate, changes });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setUpdateProgressOpen(false);
+    },
+    [dispatch],
   );
 
   const handleGanttScrollTop = useCallback((nextTop: number) => {
@@ -422,6 +439,7 @@ function ScheduleEditorWorkspace({
         detailsOpen={detailsOpen}
         onToggleDetails={toggleDetails}
         onJumpToActivity={jumpAndScrollToActivity}
+        onUpdateProgress={openUpdateProgress}
         viewSlot={
           <Select value={gridView} onValueChange={(v) => setGridView(v as GridViewId)}>
             <SelectTrigger aria-label="Grid view" className="h-7 w-28 text-xs">
@@ -500,6 +518,14 @@ function ScheduleEditorWorkspace({
             variant="outline"
             size="sm"
             className="ml-auto"
+            onClick={openUpdateProgress}
+          >
+            Update progress…
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             disabled={editor.isCalculating}
             onClick={() => {
               void editor.calculate();
@@ -568,6 +594,7 @@ function ScheduleEditorWorkspace({
           }}
           onJumpToActivity={jumpAndScrollToActivity}
           onDispatch={editor.dispatch}
+          onUpdateProgress={openUpdateProgress}
         />
       )}
 
@@ -585,6 +612,15 @@ function ScheduleEditorWorkspace({
         zoom={zoom}
         durationMs={editor.summary?.durationMs ?? null}
         notices={statusNotices}
+      />
+
+      <UpdateProgressDialog
+        open={updateProgressOpen && editor.mode === 'edit'}
+        onOpenChange={setUpdateProgressOpen}
+        scheduleId={schedule.id}
+        document={editor.document}
+        selectedActivityIds={selectedIds}
+        onApply={applyProgressUpdate}
       />
 
       <DirtyLeaveDialog
