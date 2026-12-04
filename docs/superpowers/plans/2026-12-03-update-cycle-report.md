@@ -810,7 +810,9 @@ it('carries progress fields and the comparison onto activity rows', () => {
 Add to `src/features/schedule/ScheduleGrid.test.tsx`:
 ```ts
 it('shows the Progress and Baseline views’ columns', () => {
-  const doc = makeDocument({ activities: [makeActivity({ id: 'a', code: 'A', status: 'in_progress', actualStart: '2026-01-05T08:00' })] });
+  // The imported early start (06.01) differs from the actual start, so only one cell reads 05.01.2026.
+  const early = { start: '2026-01-06T08:00', finish: '2026-01-09T17:00' };
+  const doc = makeDocument({ activities: [makeActivity({ id: 'a', code: 'A', status: 'in_progress', actualStart: '2026-01-05T08:00', sourceDates: { planned: early, early, late: { start: null, finish: null }, remaining: { start: null, finish: null }, totalFloat: null, freeFloat: null } })] });
   const rows = buildVisibleRows(doc, null, {}, new Set());
   const { rerender } = render(<ScheduleGrid rows={rows} selectedKey={null} onSelectKey={vi.fn()} onToggleWbs={vi.fn()} view="progress" />);
   const grid = screen.getByRole('treegrid', { name: 'Schedule activities' });
