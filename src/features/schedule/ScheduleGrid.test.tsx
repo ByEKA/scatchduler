@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Toaster } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduleComparison } from '@/data/schedule-types';
 import { makeActivity, makeDocument } from '@/engine/testing';
@@ -220,5 +221,158 @@ describe('ScheduleGrid', () => {
     expect(cellText('BL finish')).toBe('07.01.2026');
     expect(cellText('Start var.')).toBe('+1 d');
     expect(cellText('Finish var.')).toBe('-1 d');
+  });
+});
+
+describe('inline progress editing (R7–R10)', () => {
+  it('edits remaining duration in progress, clears a date, and follows the milestone rules', async () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          status: 'in_progress',
+          actualStart: '2026-01-05T08:00',
+          originalDuration: 2400,
+          remainingDuration: 1200,
+        }),
+        makeActivity({ id: 's', code: 'S', type: 'start_milestone', order: 1 }),
+      ],
+    });
+    const rows = buildVisibleRows(doc, null, {}, new Set());
+    const onDispatch = vi.fn().mockReturnValue({ ok: true });
+    render(
+      <ScheduleGrid
+        rows={rows}
+        selectedKey={null}
+        onSelectKey={vi.fn()}
+        onToggleWbs={vi.fn()}
+        view="progress"
+        mode="edit"
+        document={doc}
+        onDispatch={onDispatch}
+      />,
+    );
+    const cells = within(
+      screen.getByRole('treegrid', { name: 'Schedule activities' }),
+    ).getAllByRole('gridcell');
+    const perRow = cells.length / 2;
+
+    // Remaining on the activity in progress: 1d on an 8-hour day is 480 minutes.
+    await userEvent.dblClick(cells[6]!);
+    const remaining = screen.getByLabelText('Edit remaining duration for A');
+    fireEvent.change(remaining, { target: { value: '1d' } });
+    fireEvent.keyDown(remaining, { key: 'Enter' });
+    expect(onDispatch).toHaveBeenLastCalledWith({
+      type: 'setRemainingDuration',
+      activityId: 'a',
+      minutes: 480,
+    });
+
+    // Emptying the actual start clears it.
+    await userEvent.dblClick(cells[4]!);
+    const start = screen.getByLabelText('Edit actual start for A');
+    fireEvent.change(start, { target: { value: '' } });
+    fireEvent.keyDown(start, { key: 'Enter' });
+    expect(onDispatch).toHaveBeenLastCalledWith({
+      type: 'setActualDate',
+      activityId: 'a',
+      field: 'start',
+      date: null,
+    });
+
+    // A start milestone has an actual start but no actual finish.
+    await userEvent.dblClick(cells[perRow + 5]!);
+    expect(screen.queryByLabelText('Edit actual finish for S')).toBeNull();
+    await userEvent.dblClick(cells[perRow + 4]!);
+    expect(screen.getByLabelText('Edit actual start for S')).toBeInTheDocument();
+  });
+
+  function setup(activity: Parameters<typeof makeActivity>[0]) {
+    const doc = makeDocument({ activities: [makeActivity(activity)] });
+    const rows = buildVisibleRows(doc, null, {}, new Set());
+    const onDispatch = vi.fn().mockReturnValue({ ok: true });
+    render(
+      <ScheduleGrid
+        rows={rows}
+        selectedKey={null}
+        onSelectKey={vi.fn()}
+        onToggleWbs={vi.fn()}
+        view="progress"
+        mode="edit"
+        document={doc}
+        onDispatch={onDispatch}
+      />,
+    );
+    return { onDispatch, grid: screen.getByRole('treegrid', { name: 'Schedule activities' }) };
+  }
+
+  it('commits a picked actual start as a date-only value', async () => {
+    const { onDispatch, grid } = setup({ id: 'a', code: 'A' });
+    await userEvent.dblClick(within(grid).getAllByRole('gridcell')[4]!);
+    const input = screen.getByLabelText('Edit actual start for A');
+    fireEvent.change(input, { target: { value: '2026-01-05' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onDispatch).toHaveBeenCalledWith({
+      type: 'setActualDate',
+      activityId: 'a',
+      field: 'start',
+      date: '2026-01-05',
+    });
+  });
+
+  it('commits the status select on change and skips an unchanged value', async () => {
+    const { onDispatch, grid } = setup({ id: 'a', code: 'A' });
+    await userEvent.dblClick(within(grid).getAllByRole('gridcell')[3]!);
+    await userEvent.selectOptions(screen.getByLabelText('Edit status for A'), 'Not started');
+    expect(onDispatch).not.toHaveBeenCalled();
+    await userEvent.dblClick(within(grid).getAllByRole('gridcell')[3]!);
+    await userEvent.selectOptions(screen.getByLabelText('Edit status for A'), 'Completed');
+    expect(onDispatch).toHaveBeenCalledWith({
+      type: 'setActivityStatus',
+      activityId: 'a',
+      status: 'completed',
+    });
+  });
+
+  it('offers remaining duration only on an activity in progress', async () => {
+    const { grid } = setup({ id: 'a', code: 'A' });
+    await userEvent.dblClick(within(grid).getAllByRole('gridcell')[6]!);
+    expect(screen.queryByLabelText('Edit remaining duration for A')).toBeNull();
+  });
+
+  it('shows the command’s error as a toast', async () => {
+    const doc = makeDocument({ activities: [makeActivity({ id: 'a', code: 'A' })] });
+    const rows = buildVisibleRows(doc, null, {}, new Set());
+    const onDispatch = vi.fn().mockReturnValue({
+      ok: false,
+      error: "Actual dates can't be after the status date (05.01.2026 08:00).",
+    });
+    render(
+      <>
+        <Toaster />
+        <ScheduleGrid
+          rows={rows}
+          selectedKey={null}
+          onSelectKey={vi.fn()}
+          onToggleWbs={vi.fn()}
+          view="progress"
+          mode="edit"
+          document={doc}
+          onDispatch={onDispatch}
+        />
+      </>,
+    );
+    await userEvent.dblClick(
+      within(screen.getByRole('treegrid', { name: 'Schedule activities' })).getAllByRole(
+        'gridcell',
+      )[4]!,
+    );
+    const input = screen.getByLabelText('Edit actual start for A');
+    fireEvent.change(input, { target: { value: '2026-01-06' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(
+      await screen.findByText("Actual dates can't be after the status date (05.01.2026 08:00)."),
+    ).toBeInTheDocument();
   });
 });

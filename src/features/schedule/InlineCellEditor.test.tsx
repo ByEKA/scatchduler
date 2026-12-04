@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduleDocument } from '@/data/schedule-types';
 import { solve } from '@/engine';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 import { applyCommand, type ScheduleCommand } from '@/features/schedule/commands';
+import { InlineCellEditor } from '@/features/schedule/InlineCellEditor';
 import { buildVisibleRows } from '@/features/schedule/rows';
 import { ScheduleGrid } from '@/features/schedule/ScheduleGrid';
 
@@ -213,5 +214,46 @@ describe('InlineCellEditor in ScheduleGrid', () => {
       actualFinish: null,
       remainingDuration: 2400,
     });
+  });
+});
+
+describe('InlineCellEditor kinds', () => {
+  it('commits an empty date editor as an empty value on Enter', () => {
+    const onCommit = vi.fn();
+    render(
+      <InlineCellEditor
+        kind="date"
+        initialValue=""
+        ariaLabel="Edit actual start for A"
+        onCommit={onCommit}
+        onCancel={vi.fn()}
+      />,
+    );
+    const input = screen.getByLabelText('Edit actual start for A');
+    expect(input).toHaveAttribute('type', 'date');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith('');
+  });
+
+  it('commits the chosen option’s value on change', async () => {
+    const onCommit = vi.fn();
+    render(
+      <InlineCellEditor
+        kind="select"
+        initialValue="not_started"
+        options={[
+          { value: 'not_started', label: 'Not started' },
+          { value: 'in_progress', label: 'In progress' },
+          { value: 'completed', label: 'Completed' },
+        ]}
+        ariaLabel="Edit status for A"
+        onCommit={onCommit}
+        onCancel={vi.fn()}
+      />,
+    );
+    await userEvent.selectOptions(screen.getByLabelText('Edit status for A'), 'Completed');
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith('completed');
   });
 });

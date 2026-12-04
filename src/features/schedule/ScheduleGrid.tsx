@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Diamond, Folder, FolderOpen, Repeat } from '
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactElement, RefObject, UIEvent } from 'react';
 import { toast } from 'sonner';
-import type { ScheduleDocument } from '@/data/schedule-types';
+import type { ActivityStatus, ScheduleDocument, WallClock } from '@/data/schedule-types';
 import type { CommandResult, ScheduleCommand } from '@/features/schedule/commands';
 import {
   formatPercent,
@@ -28,7 +28,16 @@ import {
 } from '@/features/schedule/rows';
 import { cn } from '@/lib/utils';
 
-export type EditableGridColumn = 'code' | 'name' | 'duration' | 'percent' | 'predecessors';
+export type EditableGridColumn =
+  | 'code'
+  | 'name'
+  | 'duration'
+  | 'percent'
+  | 'predecessors'
+  | 'status'
+  | 'actualStart'
+  | 'actualFinish'
+  | 'remaining';
 
 export interface ScheduleGridProps {
   rows: readonly VisibleRow[];
@@ -79,19 +88,69 @@ const EDITABLE_BY_COLUMN: Partial<Record<string, EditableGridColumn>> = {
   duration: 'duration',
   percent: 'percent',
   predecessors: 'predecessors',
+  status: 'status',
+  actualStart: 'actualStart',
+  actualFinish: 'actualFinish',
+  remaining: 'remaining',
 };
+
+/** What each inline editor's label names: "Edit {noun} for {code}". */
+const EDITOR_LABEL_NOUNS: Record<EditableGridColumn, string> = {
+  code: 'code',
+  name: 'name',
+  duration: 'duration',
+  percent: 'percent',
+  predecessors: 'predecessors',
+  status: 'status',
+  actualStart: 'actual start',
+  actualFinish: 'actual finish',
+  remaining: 'remaining duration',
+};
+
+const ACTIVITY_STATUSES: readonly ActivityStatus[] = ['not_started', 'in_progress', 'completed'];
+
+/** The Status cell's options, in the order R10 lists them. */
+const STATUS_OPTIONS = ACTIVITY_STATUSES.map((value) => ({
+  value,
+  label: ACTIVITY_STATUS_LABELS[value],
+}));
+
+/** The `YYYY-MM-DD` day of a stored actual date, as a date input shows it, or `''`. */
+function dateInputValue(wc: WallClock | null): string {
+  return wc === null ? '' : wc.slice(0, 10);
+}
+
+function isMilestoneRow(row: VisibleRow): boolean {
+  return row.activityType === 'start_milestone' || row.activityType === 'finish_milestone';
+}
 
 function canInlineEdit(row: VisibleRow, column: EditableGridColumn): boolean {
   if (row.kind === 'wbs') {
     return column === 'code' || column === 'name';
   }
-  if (
-    column === 'duration' &&
-    (row.activityType === 'start_milestone' || row.activityType === 'finish_milestone')
-  ) {
-    return false;
+  switch (column) {
+    case 'duration':
+      return !isMilestoneRow(row);
+    // R24: progress columns follow R5–R10 on activity rows.
+    case 'status':
+      return true;
+    case 'actualStart':
+      return (
+        row.activityType === 'task' ||
+        row.activityType === 'level_of_effort' ||
+        row.activityType === 'start_milestone'
+      );
+    case 'actualFinish':
+      return (
+        row.activityType === 'task' ||
+        row.activityType === 'level_of_effort' ||
+        row.activityType === 'finish_milestone'
+      );
+    case 'remaining':
+      return row.status === 'in_progress' && !isMilestoneRow(row);
+    default:
+      return true;
   }
-  return true;
 }
 
 function initialEditorValue(row: VisibleRow, column: EditableGridColumn): string {
@@ -106,7 +165,22 @@ function initialEditorValue(row: VisibleRow, column: EditableGridColumn): string
       return row.percentComplete === null ? '0' : String(Math.round(row.percentComplete));
     case 'predecessors':
       return row.predecessorsLabel;
+    case 'status':
+      return row.status ?? 'not_started';
+    case 'actualStart':
+      return dateInputValue(row.actualStart);
+    case 'actualFinish':
+      return dateInputValue(row.actualFinish);
+    case 'remaining':
+      return formatWorkingDays(row.remainingMinutes, row.hoursPerDay);
   }
+}
+
+/** The editor each column opens: a select for Status, a date input for actual dates (R7, R10). */
+function editorKind(column: EditableGridColumn): 'text' | 'date' | 'select' {
+  if (column === 'status') return 'select';
+  if (column === 'actualStart' || column === 'actualFinish') return 'date';
+  return 'text';
 }
 
 function RowTypeIcon({ row }: { row: VisibleRow }): ReactElement | null {
@@ -204,6 +278,52 @@ export function ScheduleGrid({
             ? { originalDuration: parsed.minutes, remainingDuration: parsed.minutes }
             : { originalDuration: parsed.minutes };
         const result = onDispatch({ type: 'updateActivity', activityId: row.id, changes });
+        if (!result.ok) toast.error(result.error);
+        return;
+      }
+
+      // R10: the Status select; an unchanged status dispatches nothing.
+      if (column === 'status') {
+        const status = ACTIVITY_STATUSES.find((s) => s === rawValue);
+        if (status === undefined || status === activity.status) return;
+        const result = onDispatch({ type: 'setActivityStatus', activityId: row.id, status });
+        if (!result.ok) toast.error(result.error);
+        return;
+      }
+
+      // R7–R9: the picked day gets its time of day in the command; an empty value clears. The same
+      // day dispatches nothing, so an imported time of day is kept.
+      if (column === 'actualStart' || column === 'actualFinish') {
+        const field = column === 'actualStart' ? 'start' : 'finish';
+        const stored = field === 'start' ? activity.actualStart : activity.actualFinish;
+        const date = rawValue.trim();
+        if (date === dateInputValue(stored)) return;
+        const result = onDispatch({
+          type: 'setActualDate',
+          activityId: row.id,
+          field,
+          date: date === '' ? null : date,
+        });
+        if (!result.ok) toast.error(result.error);
+        return;
+      }
+
+      // R6: the remaining duration, parsed as the Duration cell is; the same minutes dispatch nothing.
+      if (column === 'remaining') {
+        if (rawValue.trim() === formatWorkingDays(activity.remainingDuration, row.hoursPerDay)) {
+          return;
+        }
+        const parsed = parseDurationInput(rawValue, row.hoursPerDay);
+        if (!parsed.ok) {
+          toast.error(parsed.error);
+          return;
+        }
+        if (parsed.minutes === activity.remainingDuration) return;
+        const result = onDispatch({
+          type: 'setRemainingDuration',
+          activityId: row.id,
+          minutes: parsed.minutes,
+        });
         if (!result.ok) toast.error(result.error);
         return;
       }
@@ -314,7 +434,9 @@ export function ScheduleGrid({
       return (
         <InlineCellEditor
           initialValue={initialEditorValue(row, column)}
-          ariaLabel={`Edit ${column} for ${row.code}`}
+          ariaLabel={`Edit ${EDITOR_LABEL_NOUNS[column]} for ${row.code}`}
+          kind={editorKind(column)}
+          options={column === 'status' ? STATUS_OPTIONS : undefined}
           align={options?.align}
           mono={options?.mono}
           onCommit={(val) => commitEdit(row, column, val)}
@@ -479,37 +601,53 @@ export function ScheduleGrid({
         id: 'status',
         header: GRID_COLUMN_HEADERS.status,
         meta: { className: COLUMN_WIDTHS.status },
-        cell: ({ row }) => (
-          <span className="truncate">
-            {row.original.status === null ? '—' : ACTIVITY_STATUS_LABELS[row.original.status]}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const editorEl = renderInlineEditor(row.original, 'status');
+          if (editorEl !== undefined) return editorEl;
+          return (
+            <span className="truncate">
+              {row.original.status === null ? '—' : ACTIVITY_STATUS_LABELS[row.original.status]}
+            </span>
+          );
+        },
       },
       actualStart: {
         id: 'actualStart',
         header: GRID_COLUMN_HEADERS.actualStart,
         meta: { className: COLUMN_WIDTHS.actualStart },
-        cell: ({ row }) => (
-          <span className="tabular-nums">{formatScheduleDate(row.original.actualStart)}</span>
-        ),
+        cell: ({ row }) => {
+          const editorEl = renderInlineEditor(row.original, 'actualStart');
+          if (editorEl !== undefined) return editorEl;
+          return (
+            <span className="tabular-nums">{formatScheduleDate(row.original.actualStart)}</span>
+          );
+        },
       },
       actualFinish: {
         id: 'actualFinish',
         header: GRID_COLUMN_HEADERS.actualFinish,
         meta: { className: COLUMN_WIDTHS.actualFinish },
-        cell: ({ row }) => (
-          <span className="tabular-nums">{formatScheduleDate(row.original.actualFinish)}</span>
-        ),
+        cell: ({ row }) => {
+          const editorEl = renderInlineEditor(row.original, 'actualFinish');
+          if (editorEl !== undefined) return editorEl;
+          return (
+            <span className="tabular-nums">{formatScheduleDate(row.original.actualFinish)}</span>
+          );
+        },
       },
       remaining: {
         id: 'remaining',
         header: GRID_COLUMN_HEADERS.remaining,
         meta: { className: COLUMN_WIDTHS.remaining },
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {formatWorkingDays(row.original.remainingMinutes, row.original.hoursPerDay)}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const editorEl = renderInlineEditor(row.original, 'remaining', { align: 'right' });
+          if (editorEl !== undefined) return editorEl;
+          return (
+            <span className="tabular-nums">
+              {formatWorkingDays(row.original.remainingMinutes, row.original.hoursPerDay)}
+            </span>
+          );
+        },
       },
       blStart: {
         id: 'blStart',
@@ -739,6 +877,11 @@ export function ScheduleGrid({
                   {row.getVisibleCells().map((cell) => {
                     const meta = cell.column.columnDef.meta as GridColumnMeta | undefined;
                     const editableCol = EDITABLE_BY_COLUMN[cell.column.id];
+                    // A date or status editor may be wider than its column; it overlays the next one.
+                    const isEditingCell =
+                      editableCol !== undefined &&
+                      activeEdit?.rowKey === item.key &&
+                      activeEdit.column === editableCol;
                     return (
                       <div
                         key={cell.id}
@@ -753,7 +896,8 @@ export function ScheduleGrid({
                             : undefined
                         }
                         className={cn(
-                          'flex h-full min-w-0 items-center overflow-hidden px-2',
+                          'flex h-full min-w-0 items-center px-2',
+                          isEditingCell ? 'relative z-10 overflow-visible' : 'overflow-hidden',
                           meta?.className,
                           meta?.className?.includes('text-right') && 'justify-end',
                         )}
