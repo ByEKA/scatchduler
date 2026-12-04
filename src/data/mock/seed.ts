@@ -102,10 +102,33 @@ export interface SeedOptions {
 }
 
 /**
- * Builds a realistic 6-activity `ScheduleDocument` for seeded materialized schedules (`UP-02` and
- * `LA-42`) so the editor opens directly with a working WBS, activities, links and calendar.
+ * Builds a realistic 6-activity `ScheduleDocument` for seeded materialized schedules (`UP-02`,
+ * `LA-42` and 003's `BL-01`) so the editor opens directly with a working WBS, activities, links and
+ * calendar. The `'baseline'` variant (Release 1 S5) has the same activities, WBS, links and
+ * calendar with no progress: every activity not started, without actual dates, with its remaining
+ * duration equal to its original duration and a duration % of 0. Neither variant is calculated.
  */
-export function makeSeedScheduleDocument(statusDate: ISODate | null): ScheduleDocument {
+export function makeSeedScheduleDocument(
+  statusDate: ISODate | null,
+  options: { variant?: 'update' | 'baseline' } = {},
+): ScheduleDocument {
+  const update = makeSeedUpdateDocument(statusDate);
+  if (options.variant !== 'baseline') return update;
+  return {
+    ...update,
+    activities: update.activities.map((activity) => ({
+      ...activity,
+      status: 'not_started',
+      actualStart: null,
+      actualFinish: null,
+      remainingDuration: activity.originalDuration,
+      percent: { duration: 0, physical: null, type: 'duration' },
+    })),
+    computed: null,
+  };
+}
+
+function makeSeedUpdateDocument(statusDate: ISODate | null): ScheduleDocument {
   const statusClock = statusDate === null ? '2026-10-05T08:00' : `${statusDate}T08:00`;
   const workDay = [
     { start: 480, finish: 720 },
@@ -445,7 +468,7 @@ const DEFAULT_PROJECTS: SeedProject[] = [
     city: 'Izmir',
     coordinates: [38.4192, 27.1287],
     schedules: [
-      seedSchedule('Baseline', 'BL-01', 60, { baseline: 'primary' }),
+      seedSchedule('Baseline', 'BL-01', 60, { baseline: 'primary', seededSnapshot: true }),
       seedSchedule('Update 1', 'UP-01', 30, { updateNumber: 1 }),
       seedSchedule('Update 2', 'UP-02', 7, {
         isCurrent: true,

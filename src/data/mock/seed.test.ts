@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seed, type MockDb } from '@/data/mock/seed';
+import { createTestDataLayer } from '@/test/fakes';
 
 const now = new Date('2026-10-14T10:00:00.000Z');
 
@@ -45,6 +46,15 @@ describe('seed', () => {
       ['T-01', 'Baseline rev. 3', 'BL-03'],
       ['T-01', 'Look-ahead W42', 'LA-42'],
     ]);
+  });
+
+  it('stores an unprogressed baseline document for 003 BL-01 (S5)', async () => {
+    const dl = createTestDataLayer({ now });
+    const harbor = dl.store.read().projects.find((p) => p.code === '003')!;
+    const bl01 = (await dl.repository.listSchedules(harbor.id)).find((s) => s.code === 'BL-01')!;
+    expect(bl01).toMatchObject({ hasScheduleData: true, activityCount: 6 });
+    const { document } = await dl.repository.getScheduleDocument(bl01.id);
+    expect(document!.activities.map((a) => a.status)).toEqual(Array(6).fill('not_started'));
   });
 
   it('stores status dates as local calendar dates', () => {

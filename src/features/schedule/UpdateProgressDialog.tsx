@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import type { ProgressChanges, ScheduleDocument, WallClock } from '@/data/schedule-types';
 import type { ID, ISODate } from '@/data/types';
 import { isIsoDate } from '@/features/files/details-schema';
+import { retryOnNewEngineClient } from '@/hooks/engine-retry';
 import { queryKeys } from '@/hooks/query-keys';
 import { useScheduleEngine } from '@/hooks/useScheduleEngine';
 
@@ -126,7 +127,9 @@ function UpdateProgressForm({
     staleTime: Infinity,
     // Dropped as soon as the dialog no longer shows it, so it keeps no document alive.
     gcTime: 0,
-    retry: false,
+    // A preview cancelled by StrictMode's simulated unmount runs once more on a new client.
+    retry: retryOnNewEngineClient,
+    retryDelay: 0,
   });
 
   const dateError = errors.statusDate?.message;

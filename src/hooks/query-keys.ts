@@ -1,5 +1,5 @@
 import type { WallClock } from '@/data/schedule-types';
-import type { ID } from '@/data/types';
+import type { ID, ISODate } from '@/data/types';
 
 /** How many projects Home lists under Recent projects. */
 export const RECENT_PROJECTS_LIMIT = 5;
@@ -50,6 +50,26 @@ export const queryKeys = {
     scope: 'selected' | 'all',
     documentStamp: number,
   ) => ['progress-preview', scheduleId, statusDate, scope, documentStamp] as const,
+  /**
+   * One schedule compared with another of its project (Release 1 R14–R18). The compared
+   * schedule's revision and the open document's last calculation decide when it is computed again.
+   */
+  scheduleComparison: (
+    scheduleId: ID,
+    otherId: ID | null,
+    otherRevision: number | undefined,
+    calculatedAt: string | null,
+  ) => ['schedule-comparison', scheduleId, otherId, otherRevision, calculatedAt] as const,
+  /**
+   * A compared schedule's never-calculated document, calculated in memory (Release 1 R16). It
+   * depends only on the compared schedule, so every comparison with that revision reuses it. The
+   * row's status date is in the key because an import that was never opened is parsed with it.
+   */
+  comparedScheduleSolve: (
+    scheduleId: ID | null,
+    revision: number | undefined,
+    statusDate: ISODate | null,
+  ) => ['compared-schedule-solve', scheduleId, revision, statusDate] as const,
   /** Prefix of every program query. */
   allPrograms: () => ['programs'] as const,
   /** The programs of one workspace. */

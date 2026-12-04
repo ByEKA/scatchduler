@@ -221,14 +221,19 @@ export async function loadSeed(
   // The insert trigger makes a project's first schedule current (R1) and ignores `is_current`, so
   // each project's current schedule goes in first, in a statement of its own. The admin client
   // skips the user guards; R5 and R6 hold for it too, and the seed already follows them.
-  // Upload seeded materialized snapshots into schedule-data (using the real workspace id).
+  // Upload seeded materialized snapshots into schedule-data (using the real workspace id). A seeded
+  // baseline gets the unprogressed variant of the seed document, as in the mock store (Release 1 S5).
   const projectWorkspace = new Map(db.projects.map((p) => [p.id, workspaceId(p.workspaceId)]));
   const uploadedPaths = new Map<ID, string>();
   for (const s of db.schedules) {
     if (s.dataFilePath === null) continue;
     const wsId = projectWorkspace.get(s.projectId)!;
     const path = scheduleDataPath(wsId, s.projectId, s.id);
-    const blob = await encodeScheduleDocument(makeSeedScheduleDocument(s.statusDate));
+    const blob = await encodeScheduleDocument(
+      makeSeedScheduleDocument(s.statusDate, {
+        variant: s.baseline !== 'none' ? 'baseline' : 'update',
+      }),
+    );
     check(
       await admin.storage
         .from(SCHEDULE_DATA_BUCKET)

@@ -294,4 +294,91 @@ describe('SchedulePage', () => {
     expect(within(grid).queryByRole('columnheader', { name: 'Predecessors' })).toBeNull();
     expect(localStorage.getItem(`ui.gridView.${schedule.id}`)).toBe('progress');
   });
+
+  it('asks for a schedule to compare with in the Baseline view while comparison is off (R24)', async () => {
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const schedule = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    localStorage.setItem(`ui.gridView.${schedule.id}`, 'baseline');
+    localStorage.setItem(`ui.compareWith.${schedule.id}`, 'none');
+    const { user } = renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+
+    await screen.findByRole('treegrid', { name: 'Schedule activities' });
+    const statusBar = screen.getByRole('region', { name: 'Schedule status' });
+    expect(statusBar).toHaveTextContent('Choose a schedule to compare with.');
+
+    await user.click(screen.getByRole('combobox', { name: 'Compare with' }));
+    await user.click(screen.getByRole('option', { name: /Baseline \(BL-01\)/ }));
+    expect(statusBar).not.toHaveTextContent('Choose a schedule to compare with.');
+  });
+
+  it('fills the Baseline view from the primary baseline by default (R14, R16, R17)', async () => {
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const schedule = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    localStorage.setItem(`ui.gridView.${schedule.id}`, 'baseline');
+    const { user } = renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+
+    const grid = await screen.findByRole('treegrid', { name: 'Schedule activities' });
+    expect(screen.getByRole('combobox', { name: 'Compare with' })).toHaveTextContent(
+      'Baseline (BL-01) · Primary baseline',
+    );
+    const headers = within(grid)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    const cellText = (header: string) => {
+      const row = within(grid)
+        .getAllByRole('row')
+        .find((r) => within(r).queryByText('A1050') !== null)!;
+      return within(row).getAllByRole('gridcell')[headers.indexOf(header)]!.textContent;
+    };
+    // The seed baseline was never calculated; the comparison calculates it in memory (R16).
+    await vi.waitFor(() => expect(cellText('BL finish')).toMatch(/^\d{2}\.\d{2}\.\d{4}$/), {
+      timeout: 5000,
+    });
+
+    // The seed's Update 2 isn't calculated either. Once it is, it is behind its unprogressed
+    // baseline.
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    await vi.waitFor(() => expect(cellText('Finish var.')).toMatch(/^-\d+(\.\d+)? d$/), {
+      timeout: 5000,
+    });
+  });
+
+  it.each([
+    [1, '1 activity code appears more than once; the first of each is compared.'],
+    [2, '2 activity codes appear more than once; the first of each is compared.'],
+  ])(
+    'says how many codes appear more than once in the compared schedule (%i, R15)',
+    async (count, notice) => {
+      const dataLayer = createTestDataLayer();
+      const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+      const baseline = dataLayer.store
+        .read()
+        .schedules.find((s) => s.projectId === harbor.id && s.code === 'BL-01')!;
+      // `count` of the baseline's activities take the code of the activity before them.
+      const stored = await dataLayer.repository.getScheduleDocument(baseline.id);
+      const activities = stored.document!.activities.map((activity, index, all) =>
+        index % 2 === 1 && index < count * 2
+          ? { ...activity, code: all[index - 1]!.code }
+          : activity,
+      );
+      await dataLayer.repository.acquireScheduleLock(baseline.id);
+      await dataLayer.repository.saveScheduleDocument({
+        scheduleId: baseline.id,
+        expectedRevision: stored.dataRevision,
+        document: { ...stored.document!, activities },
+      });
+      await dataLayer.repository.releaseScheduleLock(baseline.id);
+      renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+
+      await screen.findByRole('treegrid', { name: 'Schedule activities' });
+      const statusBar = screen.getByRole('region', { name: 'Schedule status' });
+      await vi.waitFor(() => expect(statusBar).toHaveTextContent(notice), { timeout: 5000 });
+    },
+  );
 });

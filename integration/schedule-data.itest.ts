@@ -387,6 +387,27 @@ describe('schedule documents and locks on the local stack', () => {
     ).rejects.toMatchObject({ code: 'forbidden' });
   });
 
+  it('stores the unprogressed baseline variant for the seeded baseline BL-01 (Release 1 S5)', async () => {
+    const f = await makeSupabaseRepositoryFixture();
+    const harborSchedules = await f.repository.listSchedules(f.projectIds['003']!);
+    const bl01 = harborSchedules.find((s) => s.code === 'BL-01')!;
+    expect(bl01).toMatchObject({ hasScheduleData: true, activityCount: 6 });
+
+    const { document } = await f.repository.getScheduleDocument(bl01.id);
+    expect(document).not.toBeNull();
+    expect(document!.computed).toBeNull();
+    expect(document!.activities).toHaveLength(6);
+    for (const activity of document!.activities) {
+      expect(activity).toMatchObject({
+        status: 'not_started',
+        actualStart: null,
+        actualFinish: null,
+        remainingDuration: activity.originalDuration,
+        percent: { duration: 0, physical: null, type: 'duration' },
+      });
+    }
+  });
+
   it('round-trips a 50,000-activity / 150,000-relationship snapshot within 10 MB and 10 s (V6)', async () => {
     const f = await makeSupabaseRepositoryFixture();
     const metro = f.projectIds['002']!;

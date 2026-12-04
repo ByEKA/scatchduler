@@ -32,11 +32,17 @@ import {
   type SchedulePaletteCommandItem,
   type SchedulePaletteRegistration,
 } from '@/features/schedule/command-palette-context';
+import { CompareWithSelect } from '@/features/schedule/CompareWithSelect';
 import { CycleErrorBanner } from '@/features/schedule/CycleErrorBanner';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
-import { GRID_VIEW_IDS, GRID_VIEWS, type GridViewId } from '@/features/schedule/grid-views';
+import {
+  GRID_VIEW_IDS,
+  GRID_VIEWS,
+  NO_COMPARISON_HINT,
+  type GridViewId,
+} from '@/features/schedule/grid-views';
 import { buildVisibleRows, SCHEDULE_ROW_HEIGHT } from '@/features/schedule/rows';
 import { ScheduleDetailsPanel, type DetailsTab } from '@/features/schedule/ScheduleDetailsPanel';
 import { ScheduleGantt, type ScheduleGanttHandle } from '@/features/schedule/ScheduleGantt';
@@ -50,18 +56,29 @@ import { SplitPane } from '@/features/schedule/SplitPane';
 import { UpdateProgressDialog } from '@/features/schedule/UpdateProgressDialog';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
 import { canEdit } from '@/features/workspaces/roles';
+import { useCompareChoice } from '@/hooks/useCompareChoice';
 import { useGridView } from '@/hooks/useGridView';
 import { useDownloadSourceFile } from '@/hooks/useImportReport';
 import { useProject } from '@/hooks/useProjects';
 import { useProjectSchedules } from '@/hooks/useProjectSchedules';
+import { useScheduleComparison } from '@/hooks/useScheduleComparison';
+import { comparisonFailedNotice } from '@/features/schedule/comparison-notices';
 import { useScheduleDocument } from '@/hooks/useScheduleDocument';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
 import { errorMessage, isNotFoundError } from '@/lib/format';
 import { readKey, UI_SCHEDULE_DETAILS_KEY, writeKey } from '@/lib/storage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
+/** R15: the status-bar notice for codes that appear more than once on either side. */
+function duplicateCodesNotice(count: number): string {
+  return count === 1
+    ? '1 activity code appears more than once; the first of each is compared.'
+    : `${count.toLocaleString('en-US')} activity codes appear more than once; the first of each is compared.`;
+}
+
 function ScheduleEditorWorkspace({
   schedule,
+  projectSchedules,
   workspace,
   initialDocument,
   initialRevision,
@@ -69,6 +86,8 @@ function ScheduleEditorWorkspace({
   onEditingChange,
 }: {
   schedule: Schedule;
+  /** The project's schedules, archived included, for Compare with (R14). */
+  projectSchedules: readonly Schedule[];
   workspace: WorkspaceSummary;
   initialDocument: ScheduleDocument;
   initialRevision: number;
@@ -90,6 +109,7 @@ function ScheduleEditorWorkspace({
   const [scrollTop, setScrollTop] = useState(0);
   const [zoom, setZoom] = useState<GanttZoom>('week');
   const [gridView, setGridView] = useGridView(schedule.id);
+  const [compareWithId, setCompareWithId] = useCompareChoice(schedule, projectSchedules);
   const [searchQuery, setSearchQuery] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
   const [filterActive, setFilterActive] = useState(false);
@@ -117,6 +137,23 @@ function ScheduleEditorWorkspace({
     return new Set(matches);
   }, [filterActive, matches, searchQuery]);
 
+  // R16, R17: the comparison reads the dates shown on screen, as the rows do.
+  const shownDocument = useMemo<ScheduleDocument>(
+    () =>
+      editor.summary === editor.document.computed
+        ? editor.document
+        : { ...editor.document, computed: editor.summary },
+    [editor.document, editor.summary],
+  );
+  const compareWith =
+    compareWithId === null ? undefined : projectSchedules.find((s) => s.id === compareWithId);
+  const { comparison, status: comparisonStatus } = useScheduleComparison({
+    schedule,
+    document: shownDocument,
+    other: compareWith,
+    role: workspace.myRole,
+  });
+
   const visibleRows = useMemo(
     () =>
       buildVisibleRows(
@@ -125,8 +162,16 @@ function ScheduleEditorWorkspace({
         editor.rollups,
         editor.collapsedWbsIds,
         filterActivityIds,
+        comparison,
       ),
-    [editor.collapsedWbsIds, editor.document, editor.rollups, editor.summary, filterActivityIds],
+    [
+      comparison,
+      editor.collapsedWbsIds,
+      editor.document,
+      editor.rollups,
+      editor.summary,
+      filterActivityIds,
+    ],
   );
 
   // R25: a Shift+click range runs over the rows shown now, in their order.
@@ -346,15 +391,29 @@ function ScheduleEditorWorkspace({
     [jumpAndScrollToActivity, matchIndex, matches],
   );
 
+  const statusNotices: string[] = [];
   // R2: View mode shows the stored dates and says which status date they were calculated with.
-  const statusNotices =
+  if (
     editor.mode === 'view' &&
     statusDateChanged !== null &&
     editor.document.settings.statusDate !== statusDateChanged.to
-      ? [
-          `Dates were calculated with the status date ${formatScheduleDate(statusDateChanged.from)}. Edit and calculate to use ${formatScheduleDate(statusDateChanged.to)}.`,
-        ]
-      : undefined;
+  ) {
+    statusNotices.push(
+      `Dates were calculated with the status date ${formatScheduleDate(statusDateChanged.from)}. Edit and calculate to use ${formatScheduleDate(statusDateChanged.to)}.`,
+    );
+  }
+  // R15: duplicated codes are compared by their first occurrence.
+  if (comparison !== null && comparison.duplicateCodes > 0) {
+    statusNotices.push(duplicateCodesNotice(comparison.duplicateCodes));
+  }
+  // A chosen schedule that can't be compared would otherwise look like one with no matches.
+  if (compareWith !== undefined && comparisonStatus === 'error') {
+    statusNotices.push(comparisonFailedNotice(compareWith));
+  }
+  // R24: the BL headers' hint, also shown here for keyboard and touch users.
+  if (gridView === 'baseline' && compareWithId === null) {
+    statusNotices.push(NO_COMPARISON_HINT);
+  }
 
   // Dirty-leave guards: React Router navigation blocker + browser beforeunload (spec §7.2, D7, V8).
   const blocker = useBlocker(editor.dirty);
@@ -441,18 +500,26 @@ function ScheduleEditorWorkspace({
         onJumpToActivity={jumpAndScrollToActivity}
         onUpdateProgress={openUpdateProgress}
         viewSlot={
-          <Select value={gridView} onValueChange={(v) => setGridView(v as GridViewId)}>
-            <SelectTrigger aria-label="Grid view" className="h-7 w-28 text-xs">
-              <SelectValue>{GRID_VIEWS[gridView].label}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {GRID_VIEW_IDS.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {GRID_VIEWS[id].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <>
+            <Select value={gridView} onValueChange={(v) => setGridView(v as GridViewId)}>
+              <SelectTrigger aria-label="Grid view" className="h-7 w-28 text-xs">
+                <SelectValue>{GRID_VIEWS[gridView].label}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {GRID_VIEW_IDS.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {GRID_VIEWS[id].label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <CompareWithSelect
+              schedules={projectSchedules}
+              currentId={schedule.id}
+              value={compareWithId}
+              onChange={setCompareWithId}
+            />
+          </>
         }
         searchSlot={
           <ScheduleSearch
@@ -554,6 +621,7 @@ function ScheduleEditorWorkspace({
             scrollContainerRef={gridScrollRef}
             onScroll={setScrollTop}
             view={gridView}
+            hasComparison={compareWithId !== null}
           />
         }
         right={
@@ -643,9 +711,11 @@ function ScheduleEditorWorkspace({
 
 function ScheduleDocumentHost({
   schedule,
+  projectSchedules,
   workspace,
 }: {
   schedule: Schedule;
+  projectSchedules: readonly Schedule[];
   workspace: WorkspaceSummary;
 }): ReactElement {
   // While the editor is in Edit mode a revision saved elsewhere does not replace it, so its unsaved
@@ -732,6 +802,7 @@ function ScheduleDocumentHost({
     <ScheduleEditorWorkspace
       key={schedule.id}
       schedule={schedule}
+      projectSchedules={projectSchedules}
       workspace={workspace}
       initialDocument={docState.document}
       initialRevision={docState.dataRevision}
@@ -848,5 +919,12 @@ export function SchedulePage(): ReactElement {
     );
   }
 
-  return <ScheduleDocumentHost key={schedule.id} schedule={schedule} workspace={workspace} />;
+  return (
+    <ScheduleDocumentHost
+      key={schedule.id}
+      schedule={schedule}
+      projectSchedules={allSchedules}
+      workspace={workspace}
+    />
+  );
 }

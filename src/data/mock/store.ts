@@ -107,10 +107,16 @@ export function createMockStore({
     }
   };
 
+  // A seeded baseline gets the unprogressed variant of the seed document (Release 1 S5).
   const hydrateSeedSnapshots = (next: MockDb): void => {
     for (const schedule of next.schedules) {
       if (schedule.dataFilePath !== null) {
-        writeSnapshot(schedule.dataFilePath, makeSeedScheduleDocument(schedule.statusDate));
+        writeSnapshot(
+          schedule.dataFilePath,
+          makeSeedScheduleDocument(schedule.statusDate, {
+            variant: schedule.baseline !== 'none' ? 'baseline' : 'update',
+          }),
+        );
       }
     }
   };

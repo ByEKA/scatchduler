@@ -47,9 +47,9 @@ describe('LibraryPage', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Hide empty' }));
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent('nonEmpty=1');
-      // Harbor's Update 2 has 6 activities, Baseline has 0
+      // Harbor's Update 2 has 6 activities, Update 1 has 0
       expect(screen.getByRole('link', { name: 'Update 2' })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Baseline' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Update 1' })).not.toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('checkbox', { name: 'Hide empty' }));
