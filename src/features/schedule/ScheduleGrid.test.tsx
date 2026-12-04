@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ScheduleComparison } from '@/data/schedule-types';
 import { makeActivity, makeDocument } from '@/engine/testing';
+import { GRID_COLUMN_HEADERS, GRID_VIEWS, type GridViewId } from '@/features/schedule/grid-views';
 import { buildVisibleRows } from '@/features/schedule/rows';
 import { ScheduleGrid } from '@/features/schedule/ScheduleGrid';
 
@@ -92,5 +94,131 @@ describe('ScheduleGrid', () => {
     );
     fireEvent.keyDown(grid, { key: 'ArrowRight' });
     expect(onToggleWbs).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows the Progress and Baseline views’ columns', () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          status: 'in_progress',
+          actualStart: '2026-01-05T08:00',
+          // An imported early start apart from the actual start, so only the Actual start cell
+          // reads 05.01.2026 (controller fix of the plan's fixture).
+          sourceDates: {
+            planned: { start: '2026-01-06T08:00', finish: '2026-01-09T17:00' },
+            early: { start: '2026-01-06T08:00', finish: '2026-01-09T17:00' },
+            late: { start: null, finish: null },
+            remaining: { start: null, finish: null },
+            totalFloat: null,
+            freeFloat: null,
+          },
+        }),
+      ],
+    });
+    const rows = buildVisibleRows(doc, null, {}, new Set());
+    const { rerender } = render(
+      <ScheduleGrid
+        rows={rows}
+        selectedKey={null}
+        onSelectKey={vi.fn()}
+        onToggleWbs={vi.fn()}
+        view="progress"
+      />,
+    );
+    const grid = screen.getByRole('treegrid', { name: 'Schedule activities' });
+    expect(
+      within(grid)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toContain('Actual start');
+    expect(within(grid).getByText('In progress')).toBeInTheDocument();
+    expect(within(grid).getByText('05.01.2026')).toBeInTheDocument();
+    rerender(
+      <ScheduleGrid
+        rows={rows}
+        selectedKey={null}
+        onSelectKey={vi.fn()}
+        onToggleWbs={vi.fn()}
+        view="baseline"
+        hasComparison={false}
+      />,
+    );
+    expect(screen.getByRole('columnheader', { name: 'BL start' })).toHaveAttribute(
+      'title',
+      'Choose a schedule to compare with.',
+    );
+  });
+
+  it('renders each view’s columns in order, signed variances, and the BL hint only without a comparison', () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          status: 'in_progress',
+          actualStart: '2026-01-05T08:00',
+          originalDuration: 2400,
+          remainingDuration: 960,
+        }),
+      ],
+    });
+    const comparison: ScheduleComparison = {
+      activities: {
+        a: {
+          baselineStart: '2026-01-02T08:00',
+          baselineFinish: '2026-01-07T17:00',
+          startVariance: 480,
+          finishVariance: -480,
+        },
+      },
+      added: 0,
+      removed: 0,
+      duplicateCodes: 0,
+      baselineFinish: null,
+      forecastFinish: null,
+      finishVariance: null,
+    };
+    const rows = buildVisibleRows(doc, null, {}, new Set(), null, comparison);
+    const props = { rows, selectedKey: null, onSelectKey: vi.fn(), onToggleWbs: vi.fn() };
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+    const viewHeaders = (view: GridViewId) =>
+      GRID_VIEWS[view].columns.map((c) => GRID_COLUMN_HEADERS[c]);
+    const cellText = (header: string) => {
+      const activityRow = screen.getAllByRole('row')[1]!;
+      return within(activityRow).getAllByRole('gridcell')[headers().indexOf(header)]?.textContent;
+    };
+
+    const { rerender } = render(<ScheduleGrid {...props} />);
+    expect(headers()).toEqual(viewHeaders('planning'));
+
+    rerender(<ScheduleGrid {...props} view="progress" />);
+    expect(headers()).toEqual(viewHeaders('progress'));
+    expect(cellText('Status')).toBe('In progress');
+    expect(cellText('Actual start')).toBe('05.01.2026');
+    expect(cellText('Actual finish')).toBe('—');
+    expect(cellText('Remaining')).toBe('2 d');
+
+    rerender(<ScheduleGrid {...props} view="baseline" hasComparison={false} />);
+    expect(headers()).toEqual(viewHeaders('baseline'));
+    for (const name of ['BL start', 'BL finish']) {
+      expect(screen.getByRole('columnheader', { name })).toHaveAttribute(
+        'title',
+        'Choose a schedule to compare with.',
+      );
+    }
+    for (const name of ['Start', 'Finish', 'Start var.', 'Finish var.', 'Total float']) {
+      expect(screen.getByRole('columnheader', { name })).not.toHaveAttribute('title');
+    }
+
+    rerender(<ScheduleGrid {...props} view="baseline" hasComparison />);
+    for (const name of ['BL start', 'BL finish']) {
+      expect(screen.getByRole('columnheader', { name })).not.toHaveAttribute('title');
+    }
+    expect(cellText('BL start')).toBe('02.01.2026');
+    expect(cellText('BL finish')).toBe('07.01.2026');
+    expect(cellText('Start var.')).toBe('+1 d');
+    expect(cellText('Finish var.')).toBe('-1 d');
   });
 });

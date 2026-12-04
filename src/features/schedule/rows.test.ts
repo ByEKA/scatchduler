@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { ComputedScheduleSummary, ComputedWbsRollup } from '@/data/schedule-types';
+import type {
+  ComputedScheduleSummary,
+  ComputedWbsRollup,
+  ScheduleComparison,
+} from '@/data/schedule-types';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 import { buildVisibleRows } from '@/features/schedule/rows';
 
@@ -213,5 +217,101 @@ describe('buildVisibleRows', () => {
     expect(byKey.get('act:dur')?.percentComplete).toBe(50);
     expect(byKey.get('act:phys')?.percentComplete).toBe(30);
     expect(byKey.get('act:units')?.percentComplete).toBe(40);
+  });
+
+  it('carries progress fields and the comparison onto activity rows', () => {
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          status: 'in_progress',
+          actualStart: '2026-01-05T08:00',
+          originalDuration: 2400,
+          remainingDuration: 960,
+        }),
+      ],
+    });
+    const comparison = {
+      activities: {
+        a: {
+          baselineStart: '2026-01-05T08:00',
+          baselineFinish: '2026-01-08T17:00',
+          startVariance: 0,
+          finishVariance: -480,
+        },
+      },
+      added: 0,
+      removed: 0,
+      duplicateCodes: 0,
+      baselineFinish: null,
+      forecastFinish: null,
+      finishVariance: null,
+    };
+    const [row] = buildVisibleRows(doc, null, {}, new Set(), null, comparison);
+    expect(row).toMatchObject({
+      status: 'in_progress',
+      actualStart: '2026-01-05T08:00',
+      actualFinish: null,
+      remainingMinutes: 960,
+      baselineFinish: '2026-01-08T17:00',
+      finishVariance: -480,
+    });
+  });
+
+  it('leaves the progress fields null on WBS rows and the comparison fields null on unmatched activities', () => {
+    const doc = makeDocument({
+      wbs: [{ id: 'w1', parentId: null, code: '1', name: 'Phase 1', order: 0 }],
+      activities: [
+        makeActivity({ id: 'a', code: 'A', wbsId: 'w1', order: 0 }),
+        makeActivity({ id: 'b', code: 'B', wbsId: 'w1', order: 1 }),
+      ],
+    });
+    const comparison: ScheduleComparison = {
+      activities: {
+        a: {
+          baselineStart: '2026-01-02T08:00',
+          baselineFinish: '2026-01-02T17:00',
+          startVariance: 480,
+          finishVariance: 480,
+        },
+      },
+      added: 0,
+      removed: 1,
+      duplicateCodes: 0,
+      baselineFinish: null,
+      forecastFinish: null,
+      finishVariance: null,
+    };
+    const noComparison = {
+      baselineStart: null,
+      baselineFinish: null,
+      startVariance: null,
+      finishVariance: null,
+    };
+
+    const byKey = new Map(
+      buildVisibleRows(doc, null, {}, new Set(), null, comparison).map((r) => [r.key, r]),
+    );
+    expect(byKey.get('wbs:w1')).toMatchObject({
+      status: null,
+      actualStart: null,
+      actualFinish: null,
+      remainingMinutes: null,
+      ...noComparison,
+    });
+    expect(byKey.get('act:a')).toMatchObject({
+      status: 'not_started',
+      remainingMinutes: 480,
+      baselineStart: '2026-01-02T08:00',
+      baselineFinish: '2026-01-02T17:00',
+      startVariance: 480,
+      finishVariance: 480,
+    });
+    expect(byKey.get('act:b')).toMatchObject(noComparison);
+
+    for (const row of buildVisibleRows(doc, null, {}, new Set())) {
+      expect(row).toMatchObject(noComparison);
+    }
   });
 });

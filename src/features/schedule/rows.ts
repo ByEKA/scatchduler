@@ -1,9 +1,11 @@
 import { activityDisplayDates } from '@/data/schedule-dates';
 import type {
+  ActivityStatus,
   ActivityType,
   ComputedScheduleSummary,
   ComputedWbsRollup,
   ScheduleActivity,
+  ScheduleComparison,
   ScheduleDocument,
   ScheduleRelationship,
   ScheduleWbsNode,
@@ -35,6 +37,17 @@ export interface VisibleRow {
   isNearCritical: boolean;
   hasChildren: boolean;
   isCollapsed: boolean;
+  // Progress and comparison fields (R24, R17); all null on WBS rows.
+  status: ActivityStatus | null;
+  actualStart: WallClock | null;
+  actualFinish: WallClock | null;
+  remainingMinutes: number | null;
+  /** The compared schedule's shown dates for the matching activity (R16); null without a match. */
+  baselineStart: WallClock | null;
+  baselineFinish: WallClock | null;
+  /** Working minutes, signed as in P6: negative means later than baseline (R17). */
+  startVariance: number | null;
+  finishVariance: number | null;
 }
 
 /** The % a % complete edit sets (R5): physical for the physical and units types, duration otherwise. */
@@ -56,7 +69,8 @@ function compareByOrderAndCode(
 /**
  * Flattens the schedule's WBS hierarchy and activities into visible table/Gantt rows, respecting
  * collapsed WBS nodes, `displayMode` (`'as_imported'` vs `'calculated'`), and optional
- * ancestor-preserving activity filtering (spec §7.2).
+ * ancestor-preserving activity filtering (spec §7.2). With a `comparison`, matched activity rows
+ * carry their baseline dates and variances (Release 1 spec R16, R17).
  */
 export function buildVisibleRows(
   document: ScheduleDocument,
@@ -64,6 +78,7 @@ export function buildVisibleRows(
   rollups: Record<string, ComputedWbsRollup>,
   collapsedWbsIds: ReadonlySet<string>,
   filterActivityIds?: ReadonlySet<string> | null,
+  comparison?: ScheduleComparison | null,
 ): VisibleRow[] {
   const calendarsById = new Map(document.calendars.map((c) => [c.id, c]));
   const defaultCal =
@@ -135,6 +150,7 @@ export function buildVisibleRows(
     const hoursPerDay = cal?.hoursPerDay ?? defaultHoursPerDay;
     const computed = useCalculated ? summary.activities[act.id] : undefined;
     const { start, finish } = activityDisplayDates(datesDocument, act);
+    const compared = comparison?.activities[act.id];
 
     let totalFloat: number | null;
     let isCritical: boolean;
@@ -185,6 +201,14 @@ export function buildVisibleRows(
       isNearCritical,
       hasChildren: false,
       isCollapsed: false,
+      status: act.status,
+      actualStart: act.actualStart,
+      actualFinish: act.actualFinish,
+      remainingMinutes: act.remainingDuration,
+      baselineStart: compared?.baselineStart ?? null,
+      baselineFinish: compared?.baselineFinish ?? null,
+      startVariance: compared?.startVariance ?? null,
+      finishVariance: compared?.finishVariance ?? null,
     });
   };
 
@@ -227,6 +251,14 @@ export function buildVisibleRows(
       isNearCritical: false,
       hasChildren,
       isCollapsed,
+      status: null,
+      actualStart: null,
+      actualFinish: null,
+      remainingMinutes: null,
+      baselineStart: null,
+      baselineFinish: null,
+      startVariance: null,
+      finishVariance: null,
     });
 
     if (isCollapsed) continue;

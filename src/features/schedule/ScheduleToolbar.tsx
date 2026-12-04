@@ -64,6 +64,8 @@ export interface ScheduleToolbarProps {
   settingsSlot?: ReactNode;
   warningsSlot?: ReactNode;
   searchSlot?: ReactNode;
+  /** The grid view select (R24), placed at the start of the right group. */
+  viewSlot?: ReactNode;
 }
 
 const OUTLINE_CLASSES = 'border-input bg-card dark:bg-card';
@@ -93,6 +95,7 @@ export function ScheduleToolbar({
   settingsSlot,
   warningsSlot,
   searchSlot,
+  viewSlot,
 }: ScheduleToolbarProps): ReactElement {
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -360,8 +363,10 @@ export function ScheduleToolbar({
         )}
       </div>
 
-      {/* Right: Timeline toggles, zoom, details & search */}
+      {/* Right: Grid view, timeline toggles, zoom, details & search */}
       <div className="flex flex-wrap items-center gap-1.5">
+        {viewSlot}
+
         <Button
           type="button"
           variant={editor.showCritical ? 'secondary' : 'outline'}

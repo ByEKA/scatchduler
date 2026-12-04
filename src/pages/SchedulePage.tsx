@@ -15,6 +15,13 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { PAGE_HEADING_CLASSES } from '@/components/common/PlaceholderPage';
 import { SectionError } from '@/components/common/SectionError';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ScheduleDocument } from '@/data/schedule-types';
 import type { StatusDateChange } from '@/data/status-date';
@@ -29,6 +36,7 @@ import { CycleErrorBanner } from '@/features/schedule/CycleErrorBanner';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
+import { GRID_VIEW_IDS, GRID_VIEWS, type GridViewId } from '@/features/schedule/grid-views';
 import { buildVisibleRows, SCHEDULE_ROW_HEIGHT } from '@/features/schedule/rows';
 import { ScheduleDetailsPanel, type DetailsTab } from '@/features/schedule/ScheduleDetailsPanel';
 import { ScheduleGantt, type ScheduleGanttHandle } from '@/features/schedule/ScheduleGantt';
@@ -40,6 +48,7 @@ import { findMatchingActivityIds } from '@/features/schedule/search';
 import { SplitPane } from '@/features/schedule/SplitPane';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
 import { canEdit } from '@/features/workspaces/roles';
+import { useGridView } from '@/hooks/useGridView';
 import { useDownloadSourceFile } from '@/hooks/useImportReport';
 import { useProject } from '@/hooks/useProjects';
 import { useProjectSchedules } from '@/hooks/useProjectSchedules';
@@ -78,6 +87,7 @@ function ScheduleEditorWorkspace({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [zoom, setZoom] = useState<GanttZoom>('week');
+  const [gridView, setGridView] = useGridView(schedule.id);
   const [searchQuery, setSearchQuery] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
   const [filterActive, setFilterActive] = useState(false);
@@ -398,6 +408,20 @@ function ScheduleEditorWorkspace({
         detailsOpen={detailsOpen}
         onToggleDetails={toggleDetails}
         onJumpToActivity={jumpAndScrollToActivity}
+        viewSlot={
+          <Select value={gridView} onValueChange={(v) => setGridView(v as GridViewId)}>
+            <SelectTrigger aria-label="Grid view" className="h-7 w-28 text-xs">
+              <SelectValue>{GRID_VIEWS[gridView].label}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {GRID_VIEW_IDS.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {GRID_VIEWS[id].label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
         searchSlot={
           <ScheduleSearch
             inputRef={searchInputRef}
@@ -485,6 +509,7 @@ function ScheduleEditorWorkspace({
             onToggleWbs={editor.toggleWbs}
             scrollContainerRef={gridScrollRef}
             onScroll={setScrollTop}
+            view={gridView}
           />
         }
         right={

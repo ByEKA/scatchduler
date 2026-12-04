@@ -267,4 +267,31 @@ describe('SchedulePage', () => {
       'Recalculate needed',
     );
   });
+
+  it('switches the grid view from the toolbar and keeps it per schedule (R24)', async () => {
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const schedule = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    const { user } = renderApp(`/w/${harbor.workspaceId}/p/${harbor.id}/schedule`, { dataLayer });
+
+    const grid = await screen.findByRole('treegrid', { name: 'Schedule activities' });
+    expect(within(grid).getByRole('columnheader', { name: 'Predecessors' })).toBeInTheDocument();
+
+    const viewSelect = screen.getByRole('combobox', { name: 'Grid view' });
+    expect(viewSelect).toHaveTextContent('Planning');
+    await user.click(viewSelect);
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Planning',
+      'Progress',
+      'Baseline',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'Progress' }));
+
+    expect(viewSelect).toHaveTextContent('Progress');
+    expect(within(grid).getByRole('columnheader', { name: 'Actual start' })).toBeInTheDocument();
+    expect(within(grid).queryByRole('columnheader', { name: 'Predecessors' })).toBeNull();
+    expect(localStorage.getItem(`ui.gridView.${schedule.id}`)).toBe('progress');
+  });
 });

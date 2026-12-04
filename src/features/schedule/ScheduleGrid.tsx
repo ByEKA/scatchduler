@@ -11,6 +11,14 @@ import {
   formatScheduleDate,
   formatWorkingDays,
 } from '@/features/schedule/format-schedule';
+import {
+  ACTIVITY_STATUS_LABELS,
+  GRID_COLUMN_HEADERS,
+  GRID_VIEWS,
+  NO_COMPARISON_HINT,
+  type GridColumnId,
+  type GridViewId,
+} from '@/features/schedule/grid-views';
 import { InlineCellEditor } from '@/features/schedule/InlineCellEditor';
 import { parseDurationInput, parsePredecessorCell } from '@/features/schedule/predecessor-text';
 import {
@@ -33,9 +41,19 @@ export interface ScheduleGridProps {
   onToggleWbs(wbsId: string): void;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
   onScroll?: (scrollTop: number) => void;
+  /** The grid view (R24); Planning shows today's columns. */
+  view?: GridViewId;
+  /** Whether a schedule is chosen to compare with; without one the BL headers carry a hint (R24). */
+  hasComparison?: boolean;
 }
 
-const COLUMN_WIDTHS = {
+interface GridColumnMeta {
+  className?: string;
+  /** The column shows the compared schedule's dates (R24). */
+  needsComparison?: boolean;
+}
+
+const COLUMN_WIDTHS: Record<GridColumnId, string> = {
   index: 'w-10 shrink-0 text-right',
   code: 'w-24 shrink-0',
   name: 'min-w-[200px] flex-1',
@@ -45,7 +63,15 @@ const COLUMN_WIDTHS = {
   totalFloat: 'w-20 shrink-0 text-right',
   percent: 'w-20 shrink-0 text-right',
   predecessors: 'w-32 shrink-0',
-} as const;
+  status: 'w-24 shrink-0',
+  actualStart: 'w-24 shrink-0',
+  actualFinish: 'w-24 shrink-0',
+  remaining: 'w-20 shrink-0 text-right',
+  blStart: 'w-24 shrink-0',
+  blFinish: 'w-24 shrink-0',
+  startVariance: 'w-20 shrink-0 text-right',
+  finishVariance: 'w-20 shrink-0 text-right',
+};
 
 const EDITABLE_BY_COLUMN: Partial<Record<string, EditableGridColumn>> = {
   code: 'code',
@@ -116,6 +142,8 @@ export function ScheduleGrid({
   onToggleWbs,
   scrollContainerRef,
   onScroll,
+  view = 'planning',
+  hasComparison = false,
 }: ScheduleGridProps): ReactElement {
   const internalScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = scrollContainerRef ?? internalScrollRef;
@@ -297,19 +325,19 @@ export function ScheduleGrid({
     [activeEdit, commitEdit],
   );
 
-  const columns = useMemo<ColumnDef<VisibleRow>[]>(
-    () => [
-      {
+  const columnDefs = useMemo<Record<GridColumnId, ColumnDef<VisibleRow>>>(
+    () => ({
+      index: {
         id: 'index',
-        header: '#',
+        header: GRID_COLUMN_HEADERS.index,
         meta: { className: COLUMN_WIDTHS.index },
         cell: ({ row }) => (
           <span className="text-muted-foreground tabular-nums">{row.original.rowIndex}</span>
         ),
       },
-      {
+      code: {
         id: 'code',
-        header: 'Code',
+        header: GRID_COLUMN_HEADERS.code,
         meta: { className: COLUMN_WIDTHS.code },
         cell: ({ row }) => {
           const editorEl = renderInlineEditor(row.original, 'code', { mono: true });
@@ -321,9 +349,9 @@ export function ScheduleGrid({
           );
         },
       },
-      {
+      name: {
         id: 'name',
-        header: 'Name',
+        header: GRID_COLUMN_HEADERS.name,
         meta: { className: COLUMN_WIDTHS.name },
         cell: ({ row }) => {
           const item = row.original;
@@ -367,9 +395,9 @@ export function ScheduleGrid({
           );
         },
       },
-      {
+      duration: {
         id: 'duration',
-        header: 'Duration',
+        header: GRID_COLUMN_HEADERS.duration,
         meta: { className: COLUMN_WIDTHS.duration },
         cell: ({ row }) => {
           const editorEl = renderInlineEditor(row.original, 'duration', { align: 'right' });
@@ -381,25 +409,25 @@ export function ScheduleGrid({
           );
         },
       },
-      {
+      start: {
         id: 'start',
-        header: 'Start',
+        header: GRID_COLUMN_HEADERS.start,
         meta: { className: COLUMN_WIDTHS.start },
         cell: ({ row }) => (
           <span className="tabular-nums">{formatScheduleDate(row.original.start)}</span>
         ),
       },
-      {
+      finish: {
         id: 'finish',
-        header: 'Finish',
+        header: GRID_COLUMN_HEADERS.finish,
         meta: { className: COLUMN_WIDTHS.finish },
         cell: ({ row }) => (
           <span className="tabular-nums">{formatScheduleDate(row.original.finish)}</span>
         ),
       },
-      {
+      totalFloat: {
         id: 'totalFloat',
-        header: 'Total float',
+        header: GRID_COLUMN_HEADERS.totalFloat,
         meta: { className: COLUMN_WIDTHS.totalFloat },
         cell: ({ row }) => {
           const item = row.original;
@@ -418,9 +446,9 @@ export function ScheduleGrid({
           );
         },
       },
-      {
+      percent: {
         id: 'percent',
-        header: '% complete',
+        header: GRID_COLUMN_HEADERS.percent,
         meta: { className: COLUMN_WIDTHS.percent },
         cell: ({ row }) => {
           const editorEl = renderInlineEditor(row.original, 'percent', { align: 'right' });
@@ -430,9 +458,9 @@ export function ScheduleGrid({
           );
         },
       },
-      {
+      predecessors: {
         id: 'predecessors',
-        header: 'Predecessors',
+        header: GRID_COLUMN_HEADERS.predecessors,
         meta: { className: COLUMN_WIDTHS.predecessors },
         cell: ({ row }) => {
           const editorEl = renderInlineEditor(row.original, 'predecessors', { mono: true });
@@ -447,8 +475,90 @@ export function ScheduleGrid({
           );
         },
       },
-    ],
+      status: {
+        id: 'status',
+        header: GRID_COLUMN_HEADERS.status,
+        meta: { className: COLUMN_WIDTHS.status },
+        cell: ({ row }) => (
+          <span className="truncate">
+            {row.original.status === null ? '—' : ACTIVITY_STATUS_LABELS[row.original.status]}
+          </span>
+        ),
+      },
+      actualStart: {
+        id: 'actualStart',
+        header: GRID_COLUMN_HEADERS.actualStart,
+        meta: { className: COLUMN_WIDTHS.actualStart },
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatScheduleDate(row.original.actualStart)}</span>
+        ),
+      },
+      actualFinish: {
+        id: 'actualFinish',
+        header: GRID_COLUMN_HEADERS.actualFinish,
+        meta: { className: COLUMN_WIDTHS.actualFinish },
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatScheduleDate(row.original.actualFinish)}</span>
+        ),
+      },
+      remaining: {
+        id: 'remaining',
+        header: GRID_COLUMN_HEADERS.remaining,
+        meta: { className: COLUMN_WIDTHS.remaining },
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatWorkingDays(row.original.remainingMinutes, row.original.hoursPerDay)}
+          </span>
+        ),
+      },
+      blStart: {
+        id: 'blStart',
+        header: GRID_COLUMN_HEADERS.blStart,
+        meta: { className: COLUMN_WIDTHS.blStart, needsComparison: true },
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatScheduleDate(row.original.baselineStart)}</span>
+        ),
+      },
+      blFinish: {
+        id: 'blFinish',
+        header: GRID_COLUMN_HEADERS.blFinish,
+        meta: { className: COLUMN_WIDTHS.blFinish, needsComparison: true },
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatScheduleDate(row.original.baselineFinish)}</span>
+        ),
+      },
+      startVariance: {
+        id: 'startVariance',
+        header: GRID_COLUMN_HEADERS.startVariance,
+        meta: { className: COLUMN_WIDTHS.startVariance },
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatWorkingDays(row.original.startVariance, row.original.hoursPerDay, {
+              signed: true,
+            })}
+          </span>
+        ),
+      },
+      finishVariance: {
+        id: 'finishVariance',
+        header: GRID_COLUMN_HEADERS.finishVariance,
+        meta: { className: COLUMN_WIDTHS.finishVariance },
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatWorkingDays(row.original.finishVariance, row.original.hoursPerDay, {
+              signed: true,
+            })}
+          </span>
+        ),
+      },
+    }),
     [onToggleWbs, renderInlineEditor, showCritical],
+  );
+
+  // The view picks and orders the columns; row and header heights stay fixed (R24).
+  const columns = useMemo(
+    () => GRID_VIEWS[view].columns.map((id) => columnDefs[id]),
+    [columnDefs, view],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table manages its own memoized model.
@@ -557,7 +667,8 @@ export function ScheduleGrid({
       onKeyDown={handleKeyDown}
       className="relative flex-1 overflow-auto text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
-      <div className="min-w-[820px]">
+      {/* At least the pane, and as wide as the view's columns so rows span them all. */}
+      <div className="w-max min-w-full">
         <div
           role="row"
           aria-rowindex={1}
@@ -566,11 +677,12 @@ export function ScheduleGrid({
         >
           {table.getHeaderGroups().map((group) =>
             group.headers.map((header) => {
-              const meta = header.column.columnDef.meta as { className?: string } | undefined;
+              const meta = header.column.columnDef.meta as GridColumnMeta | undefined;
               return (
                 <div
                   key={header.id}
                   role="columnheader"
+                  title={meta?.needsComparison && !hasComparison ? NO_COMPARISON_HINT : undefined}
                   className={cn(
                     'flex h-full items-center px-2 select-none',
                     meta?.className,
@@ -625,7 +737,7 @@ export function ScheduleGrid({
                   )}
                 >
                   {row.getVisibleCells().map((cell) => {
-                    const meta = cell.column.columnDef.meta as { className?: string } | undefined;
+                    const meta = cell.column.columnDef.meta as GridColumnMeta | undefined;
                     const editableCol = EDITABLE_BY_COLUMN[cell.column.id];
                     return (
                       <div
