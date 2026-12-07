@@ -30,6 +30,7 @@ const TEST_THEME: GanttTheme = {
   statusLine: 'var(--gantt-status-line)',
   todayLine: 'var(--gantt-today-line)',
   gridLine: 'var(--gantt-grid-line)',
+  baseline: 'var(--gantt-baseline)',
 };
 
 describe('Gantt render frame budget (S6, V7)', () => {
@@ -51,6 +52,8 @@ describe('Gantt render frame budget (S6, V7)', () => {
         isCritical: i % 10 === 0,
         isNearCritical: false,
         label: `Activity ${i}`,
+        baselineStart: null,
+        baselineFinish: null,
       });
     }
 
@@ -87,7 +90,7 @@ describe('Gantt render frame budget (S6, V7)', () => {
         statusMinute: origin + 10 * MINUTES_PER_DAY,
         todayMinute: origin + 12 * MINUTES_PER_DAY,
         nonWorkingDays,
-        show: { critical: true, links: true, drivingPath: null },
+        show: { critical: true, links: true, drivingPath: null, baseline: false },
         selectedKey: `act:${frame * 900}`,
         theme: TEST_THEME,
       };

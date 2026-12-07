@@ -23,6 +23,8 @@ describe('Gantt hit-test and zoom-to-fit', () => {
       isCritical: false,
       isNearCritical: false,
       label: 'Excavation',
+      baselineStart: null,
+      baselineFinish: null,
     },
     {
       key: 'act:m1',
@@ -34,6 +36,8 @@ describe('Gantt hit-test and zoom-to-fit', () => {
       isCritical: true,
       isNearCritical: false,
       label: 'Handover',
+      baselineStart: null,
+      baselineFinish: null,
     },
     {
       key: 'wbs:w1',
@@ -45,6 +49,8 @@ describe('Gantt hit-test and zoom-to-fit', () => {
       isCritical: false,
       isNearCritical: false,
       label: 'Substructure',
+      baselineStart: null,
+      baselineFinish: null,
     },
   ];
 
@@ -107,6 +113,18 @@ describe('Gantt hit-test and zoom-to-fit', () => {
     );
   });
 
+  it('places the progress handle on the 12 px bar of a compared row (R26)', () => {
+    const ts = createTimescale('day', origin);
+    // While comparing, bar a1 is drawn at y = 5..17 and its baseline at y = 22..26; progressX = 128.
+    const compared: GanttRow = {
+      ...rows[0]!,
+      baselineStart: rows[0]!.start,
+      baselineFinish: rows[0]!.finish,
+    };
+    expect(hitTestGanttTarget(128, 15, [compared], ts, 0, 0, true)?.kind).toBe('bar-progress');
+    expect(hitTestGanttTarget(128, 24, [compared], ts, 0, 0, true)?.kind).not.toBe('bar-progress');
+  });
+
   it('computes zoom-to-fit covering the full schedule span with padding', () => {
     // 5-day span on 640 px viewport -> fits comfortably in 'day' zoom (32 px/day)
     const shortFit = computeZoomToFit(rows, 640);
@@ -122,5 +140,14 @@ describe('Gantt hit-test and zoom-to-fit', () => {
     expect(longFit.zoom).toBe('quarter');
     const longTs = createTimescale(longFit.zoom, longFit.originMinute);
     expect(longTs.x(longRows[0]!.finish!)).toBeLessThanOrEqual(640);
+  });
+
+  it('fits the baseline finish when it lies after the finish (R26)', () => {
+    // Finish origin + 7 d; the baseline finish lies 60 days later.
+    const baselineFinish = rows[0]!.finish! + 60 * MINUTES_PER_DAY;
+    const compared: GanttRow = { ...rows[0]!, baselineStart: rows[0]!.start, baselineFinish };
+    const fit = computeZoomToFit([compared], 640);
+    const ts = createTimescale(fit.zoom, fit.originMinute);
+    expect(ts.x(baselineFinish)).toBeLessThanOrEqual(640);
   });
 });

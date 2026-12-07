@@ -16,6 +16,8 @@ export interface GanttTheme {
   statusLine: string;
   todayLine: string;
   gridLine: string;
+  /** Baseline bars and hollow baseline milestones while comparing (Release 1 spec R26). */
+  baseline: string;
 }
 
 const TOKEN_NAMES: Record<keyof GanttTheme, string> = {
@@ -36,6 +38,7 @@ const TOKEN_NAMES: Record<keyof GanttTheme, string> = {
   statusLine: '--gantt-status-line',
   todayLine: '--gantt-today-line',
   gridLine: '--gantt-grid-line',
+  baseline: '--gantt-baseline',
 };
 
 /**
@@ -69,5 +72,6 @@ export function readGanttTheme(root?: Element): GanttTheme {
     statusLine: read(TOKEN_NAMES.statusLine),
     todayLine: read(TOKEN_NAMES.todayLine),
     gridLine: read(TOKEN_NAMES.gridLine),
+    baseline: read(TOKEN_NAMES.baseline),
   };
 }

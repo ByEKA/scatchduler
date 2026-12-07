@@ -60,6 +60,7 @@
   --gantt-status-line: #b45309;
   --gantt-today-line: #4f46e5;
   --gantt-grid-line: #e4e4e7;
+  --gantt-baseline: #78716c;
 }
 
 /* Dark theme (the default). The brand scale is inherited from :root. */
@@ -109,6 +110,7 @@
   --gantt-status-line: #fbbf24;
   --gantt-today-line: #818cf8;
   --gantt-grid-line: #2a2a30;
+  --gantt-baseline: #a8a29e;
 }
 
 @theme inline {
@@ -161,6 +163,7 @@
   --color-gantt-status-line: var(--gantt-status-line);
   --color-gantt-today-line: var(--gantt-today-line);
   --color-gantt-grid-line: var(--gantt-grid-line);
+  --color-gantt-baseline: var(--gantt-baseline);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;

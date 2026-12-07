@@ -36,6 +36,8 @@ export const TOKEN_PAIRS = [
   ['--gantt-critical', ['--card'], NON_TEXT],
   ['--gantt-status-line', ['--card'], NON_TEXT],
   ['--gantt-summary', ['--card'], NON_TEXT],
+  // Baseline bars and hollow baseline milestones while comparing (Release 1 spec R26).
+  ['--gantt-baseline', ['--card'], NON_TEXT],
 ];
 
 // The welcome banner's date: white at 85 % over the strongest point of the brand-400 highlight

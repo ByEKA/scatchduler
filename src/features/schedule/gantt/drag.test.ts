@@ -28,6 +28,8 @@ const rows: GanttRow[] = [
     isCritical: false,
     isNearCritical: false,
     label: 'Excavation',
+    baselineStart: null,
+    baselineFinish: null,
   },
   {
     key: 'act:a2',
@@ -39,6 +41,8 @@ const rows: GanttRow[] = [
     isCritical: true,
     isNearCritical: false,
     label: 'Foundation',
+    baselineStart: null,
+    baselineFinish: null,
   },
 ];
 

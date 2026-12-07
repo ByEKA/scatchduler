@@ -19,6 +19,9 @@ export interface GanttRow {
   isCritical: boolean;
   isNearCritical: boolean;
   label: string;
+  /** The compared schedule's start and finish (Release 1 spec R16), or `null` without a match. */
+  baselineStart: number | null;
+  baselineFinish: number | null;
 }
 
 export interface GanttLink {
@@ -41,7 +44,13 @@ export interface GanttScene {
   statusMinute: number | null;
   todayMinute: number | null;
   nonWorkingDays: (dayMinute: number) => boolean;
-  show: { critical: boolean; links: boolean; drivingPath: ReadonlySet<string> | null };
+  /** `baseline`: a schedule is compared, so rows with both baseline dates draw them (R26). */
+  show: {
+    critical: boolean;
+    links: boolean;
+    drivingPath: ReadonlySet<string> | null;
+    baseline: boolean;
+  };
   selectedKey: string | null;
   hoveredRowKey?: string | null;
   editMode?: boolean;
@@ -56,6 +65,15 @@ const MILESTONE_RADIUS = 6;
 const PORT_OFFSET = 8;
 const PORT_HALF = 3.5;
 const HORIZONTAL_CULL_MARGIN = 24;
+// While comparing (Release 1 spec R26): a task or LOE bar takes the top of the row and the
+// baseline sits under it; a baseline milestone is a hollow diamond under the milestone.
+const COMPARED_BAR_HEIGHT = 12;
+const COMPARED_BAR_OFFSET_Y = 5;
+const BASELINE_BAR_HEIGHT = 4;
+const BASELINE_BAR_OFFSET_Y = 22;
+const BASELINE_MILESTONE_RADIUS = 4;
+const BASELINE_MILESTONE_CENTER_Y = 24;
+const BASELINE_MILESTONE_LINE_WIDTH = 1.5;
 const HEADER_TOP_FONT = '500 11px Inter Variable, ui-sans-serif, system-ui, sans-serif';
 const HEADER_BOTTOM_FONT = '400 11px Inter Variable, ui-sans-serif, system-ui, sans-serif';
 
@@ -107,6 +125,36 @@ export function renderTimescaleHeader(
 
   // Bottom border matching grid header
   draw.line(0, draw.height - 1, draw.width, draw.height - 1, theme.gridLine, { width: 1 });
+}
+
+/** R26: while comparing, a row with both baseline dates draws its baseline under its own shape. */
+function hasBaseline(row: GanttRow, show: GanttScene['show']): boolean {
+  return show.baseline && row.baselineStart !== null && row.baselineFinish !== null;
+}
+
+function isMilestone(row: GanttRow): boolean {
+  return row.activityType === 'start_milestone' || row.activityType === 'finish_milestone';
+}
+
+/**
+ * Viewport x of a start/finish pair (a missing end takes the other's), or `null` when the pair is
+ * undated or lies outside the horizontal cull bounds.
+ */
+function visibleSpan(
+  start: number | null,
+  finish: number | null,
+  timescale: Timescale,
+  scrollLeft: number,
+  cullLeft: number,
+  cullRight: number,
+): { startMin: number; x1: number; x2: number } | null {
+  if (start === null && finish === null) return null;
+  const startMin = start ?? finish!;
+  const finishMin = finish ?? start!;
+  const x1 = timescale.x(startMin) - scrollLeft;
+  const x2 = timescale.x(finishMin) - scrollLeft;
+  if (x2 < cullLeft || x1 > cullRight) return null;
+  return { startMin, x1, x2 };
 }
 
 /**
@@ -174,13 +222,19 @@ export function renderGantt(draw: Draw2D, scene: GanttScene): void {
 
   for (let i = firstRow; i <= lastRow; i++) {
     const row = rows[i]!;
-    if (row.start === null && row.finish === null) continue;
-
-    const startMin = row.start ?? row.finish!;
-    const finishMin = row.finish ?? row.start!;
-    const x1 = timescale.x(startMin) - scrollLeft;
-    const x2 = timescale.x(finishMin) - scrollLeft;
-    if (x2 < cullLeft || x1 > cullRight) continue;
+    const compared = hasBaseline(row, show);
+    const shape = visibleSpan(row.start, row.finish, timescale, scrollLeft, cullLeft, cullRight);
+    const baseline = compared
+      ? visibleSpan(
+          row.baselineStart,
+          row.baselineFinish,
+          timescale,
+          scrollLeft,
+          cullLeft,
+          cullRight,
+        )
+      : null;
+    if (shape === null && baseline === null) continue;
 
     const y = i * GANTT_ROW_HEIGHT - scrollTop;
     const isDimmed = spotlight !== null && !spotlight.has(row.key);
@@ -190,54 +244,88 @@ export function renderGantt(draw: Draw2D, scene: GanttScene): void {
       draw.setAlpha(0.25);
     }
 
-    if (row.kind === 'wbs') {
-      const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
-      const topY = y + 9;
-      draw.fillRect(x1, topY, width, 5, theme.summary);
-      draw.fillPolygon(
-        [
-          [x1, topY + 5],
-          [x1 + 5, topY + 5],
-          [x1, topY + 11],
-        ],
-        theme.summary,
-      );
-      draw.fillPolygon(
-        [
-          [x1 + width, topY + 5],
-          [x1 + width - 5, topY + 5],
-          [x1 + width, topY + 11],
-        ],
-        theme.summary,
-      );
-    } else if (row.activityType === 'start_milestone' || row.activityType === 'finish_milestone') {
-      const cx = row.activityType === 'finish_milestone' ? x2 : x1;
-      const cy = y + GANTT_ROW_HEIGHT / 2;
-      const color = row.isCritical && show.critical ? theme.critical : theme.milestone;
-      draw.fillPolygon(
-        [
-          [cx, cy - MILESTONE_RADIUS],
-          [cx + MILESTONE_RADIUS, cy],
-          [cx, cy + MILESTONE_RADIUS],
-          [cx - MILESTONE_RADIUS, cy],
-        ],
-        color,
-      );
-    } else if (row.activityType === 'level_of_effort') {
-      const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
-      const barY = y + (GANTT_ROW_HEIGHT - 6) / 2;
-      draw.fillRect(x1, barY, width, 6, theme.summary);
-    } else {
-      const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
-      const useCrit = row.isCritical && show.critical;
-      const barColor = useCrit ? theme.critical : theme.bar;
-      draw.fillRect(x1, y + BAR_OFFSET_Y, width, BAR_HEIGHT, barColor);
-      if (row.progressFinish !== null && row.progressFinish > startMin) {
-        const px = Math.min(x1 + width, timescale.x(row.progressFinish) - scrollLeft);
-        if (px > x1) {
-          const progressColor = useCrit ? theme.criticalProgress : theme.barProgress;
-          draw.fillRect(x1, y + BAR_OFFSET_Y, px - x1, BAR_HEIGHT, progressColor);
+    if (shape !== null) {
+      const { startMin, x1, x2 } = shape;
+      if (row.kind === 'wbs') {
+        const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
+        const topY = y + 9;
+        draw.fillRect(x1, topY, width, 5, theme.summary);
+        draw.fillPolygon(
+          [
+            [x1, topY + 5],
+            [x1 + 5, topY + 5],
+            [x1, topY + 11],
+          ],
+          theme.summary,
+        );
+        draw.fillPolygon(
+          [
+            [x1 + width, topY + 5],
+            [x1 + width - 5, topY + 5],
+            [x1 + width, topY + 11],
+          ],
+          theme.summary,
+        );
+      } else if (isMilestone(row)) {
+        const cx = row.activityType === 'finish_milestone' ? x2 : x1;
+        const cy = y + GANTT_ROW_HEIGHT / 2;
+        const color = row.isCritical && show.critical ? theme.critical : theme.milestone;
+        draw.fillPolygon(
+          [
+            [cx, cy - MILESTONE_RADIUS],
+            [cx + MILESTONE_RADIUS, cy],
+            [cx, cy + MILESTONE_RADIUS],
+            [cx - MILESTONE_RADIUS, cy],
+          ],
+          color,
+        );
+      } else if (row.activityType === 'level_of_effort') {
+        const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
+        const barY = compared ? y + COMPARED_BAR_OFFSET_Y : y + (GANTT_ROW_HEIGHT - 6) / 2;
+        draw.fillRect(x1, barY, width, compared ? COMPARED_BAR_HEIGHT : 6, theme.summary);
+      } else {
+        const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
+        const barY = y + (compared ? COMPARED_BAR_OFFSET_Y : BAR_OFFSET_Y);
+        const barHeight = compared ? COMPARED_BAR_HEIGHT : BAR_HEIGHT;
+        const useCrit = row.isCritical && show.critical;
+        const barColor = useCrit ? theme.critical : theme.bar;
+        draw.fillRect(x1, barY, width, barHeight, barColor);
+        if (row.progressFinish !== null && row.progressFinish > startMin) {
+          const px = Math.min(x1 + width, timescale.x(row.progressFinish) - scrollLeft);
+          if (px > x1) {
+            const progressColor = useCrit ? theme.criticalProgress : theme.barProgress;
+            draw.fillRect(x1, barY, px - x1, barHeight, progressColor);
+          }
         }
+      }
+    }
+
+    // The compared schedule's dates, under the row's own shape (R26).
+    if (baseline !== null) {
+      if (isMilestone(row)) {
+        const cx = row.activityType === 'finish_milestone' ? baseline.x2 : baseline.x1;
+        const cy = y + BASELINE_MILESTONE_CENTER_Y;
+        const r = BASELINE_MILESTONE_RADIUS;
+        draw.polyline(
+          [
+            [cx, cy - r],
+            [cx + r, cy],
+            [cx, cy + r],
+            [cx - r, cy],
+            [cx, cy - r],
+          ],
+          theme.baseline,
+          { width: BASELINE_MILESTONE_LINE_WIDTH },
+        );
+      } else {
+        const width = Math.max(MIN_BAR_WIDTH, baseline.x2 - baseline.x1);
+        draw.fillRect(
+          baseline.x1,
+          y + BASELINE_BAR_OFFSET_Y,
+          width,
+          BASELINE_BAR_HEIGHT,
+          theme.baseline,
+        );
       }
     }
 
@@ -352,19 +440,26 @@ export function renderGantt(draw: Draw2D, scene: GanttScene): void {
     const gx1 = timescale.x(overlay.startMinute) - scrollLeft;
     const gx2 = timescale.x(overlay.finishMinute) - scrollLeft;
     const gw = Math.max(MIN_BAR_WIDTH, gx2 - gx1);
-    const gy = overlay.rowIndex * GANTT_ROW_HEIGHT - scrollTop + BAR_OFFSET_Y;
+    // The ghost takes the box of the bar it previews, which is shorter while comparing (R26).
+    const ghostRow = rows[overlay.rowIndex];
+    const ghostCompared = ghostRow !== undefined && hasBaseline(ghostRow, show);
+    const gh = ghostCompared ? COMPARED_BAR_HEIGHT : BAR_HEIGHT;
+    const gy =
+      overlay.rowIndex * GANTT_ROW_HEIGHT -
+      scrollTop +
+      (ghostCompared ? COMPARED_BAR_OFFSET_Y : BAR_OFFSET_Y);
 
     draw.save();
     draw.setAlpha?.(0.45);
-    draw.fillRect(gx1, gy, gw, BAR_HEIGHT, theme.bar);
+    draw.fillRect(gx1, gy, gw, gh, theme.bar);
     if (overlay.progressMinute !== null && overlay.progressMinute > overlay.startMinute) {
       const gpx = Math.min(gx1 + gw, timescale.x(overlay.progressMinute) - scrollLeft);
       if (gpx > gx1) {
-        draw.fillRect(gx1, gy, gpx - gx1, BAR_HEIGHT, theme.barProgress);
+        draw.fillRect(gx1, gy, gpx - gx1, gh, theme.barProgress);
       }
     }
     draw.restore();
-    draw.strokeRect(gx1, gy, gw, BAR_HEIGHT, theme.foreground, 1);
+    draw.strokeRect(gx1, gy, gw, gh, theme.foreground, 1);
 
     const badgeW = Math.max(36, draw.measureText(overlay.badgeLabel, HEADER_TOP_FONT) + 12);
     const badgeX = Math.max(4, Math.min(viewWidth - badgeW - 4, gx1 + gw / 2 - badgeW / 2));

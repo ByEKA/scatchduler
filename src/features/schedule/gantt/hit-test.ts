@@ -6,6 +6,9 @@ const MIN_BAR_WIDTH = 4;
 const BAR_HIT_PAD_X = 2;
 const BAR_HEIGHT = 16;
 const BAR_OFFSET_Y = (GANTT_ROW_HEIGHT - BAR_HEIGHT) / 2;
+// While comparing (Release 1 spec R26), the renderer draws the bar 12 px high at y + 5.
+const COMPARED_BAR_HEIGHT = 12;
+const COMPARED_BAR_OFFSET_Y = 5;
 const MILESTONE_RADIUS = 6;
 const MILESTONE_TOLERANCE = 6;
 export const LINK_PORT_OFFSET = 8;
@@ -172,8 +175,11 @@ export function hitTestGanttTarget(
 
   const width = Math.max(MIN_BAR_WIDTH, x2 - x1);
   const rightEdge = x1 + width;
-  const barTop = rowTopY + BAR_OFFSET_Y;
-  const barBottom = barTop + BAR_HEIGHT;
+  // A row carries both baseline dates only while a schedule is compared (ScheduleGantt), so its
+  // bar takes the renderer's compared box (R26).
+  const compared = row.baselineStart !== null && row.baselineFinish !== null;
+  const barTop = rowTopY + (compared ? COMPARED_BAR_OFFSET_Y : BAR_OFFSET_Y);
+  const barBottom = barTop + (compared ? COMPARED_BAR_HEIGHT : BAR_HEIGHT);
 
   // Progress handle: lower 6 px band near the progress boundary
   const progressX =
@@ -204,7 +210,8 @@ export function hitTestGanttTarget(
 
 /**
  * Chooses the most detailed zoom level and origin minute that frames all dated rows inside
- * `viewportWidth` with horizontal padding (spec §7.2).
+ * `viewportWidth` with horizontal padding (spec §7.2). Baseline dates count too, so the baseline
+ * bars fit while comparing (Release 1 spec R26).
  */
 export function computeZoomToFit(
   rows: readonly GanttRow[],
@@ -214,10 +221,11 @@ export function computeZoomToFit(
   let maxFinish = Number.NEGATIVE_INFINITY;
 
   for (const row of rows) {
-    if (row.start !== null && row.start < minStart) minStart = row.start;
-    if (row.finish !== null && row.finish > maxFinish) maxFinish = row.finish;
-    if (row.start !== null && row.start > maxFinish) maxFinish = row.start;
-    if (row.finish !== null && row.finish < minStart) minStart = row.finish;
+    for (const minute of [row.start, row.finish, row.baselineStart, row.baselineFinish]) {
+      if (minute === null) continue;
+      if (minute < minStart) minStart = minute;
+      if (minute > maxFinish) maxFinish = minute;
+    }
   }
 
   if (!Number.isFinite(minStart) || !Number.isFinite(maxFinish)) {

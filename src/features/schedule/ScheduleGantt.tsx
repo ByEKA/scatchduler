@@ -12,6 +12,7 @@ import type {
   ComputedScheduleSummary,
   DrivingPath,
   ScheduleCalendar,
+  ScheduleComparison,
   ScheduleDocument,
 } from '@/data/schedule-types';
 import type { ScheduleCommand } from '@/features/schedule/commands';
@@ -60,6 +61,8 @@ export interface ScheduleGanttProps {
   showCritical: boolean;
   showLinks: boolean;
   drivingPath: DrivingPath | null;
+  /** The schedule compared with; while set, matched activities draw baseline bars (R26). */
+  comparison?: ScheduleComparison | null;
   zoom: GanttZoom;
   mode?: 'view' | 'edit';
   onDispatch?(command: ScheduleCommand): unknown;
@@ -142,6 +145,7 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
       showCritical,
       showLinks,
       drivingPath,
+      comparison = null,
       zoom,
       mode = 'view',
       onDispatch,
@@ -174,6 +178,7 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
     const [ganttDrag, setGanttDrag] = useState<GanttDragState | null>(null);
     const [cursorStyle, setCursorStyle] = useState<string>('grab');
     const editMode = mode === 'edit' && onDispatch !== undefined;
+    const showBaseline = comparison !== null;
 
     const todayMinute = useMemo(() => todayCivilMinute(), []);
 
@@ -203,6 +208,9 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
             Math.round(((finishMin - startMin) * Math.min(100, r.percentComplete)) / 100);
         }
 
+        // R26: the compared schedule's dates of the matched activity, as civil minutes.
+        const compared = r.kind === 'activity' ? comparison?.activities[r.id] : undefined;
+
         mapped.push({
           key: r.key,
           kind: r.kind,
@@ -213,11 +221,13 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
           isCritical: r.isCritical,
           isNearCritical: r.isNearCritical,
           label: r.name,
+          baselineStart: wallClockToCivilMinutes(compared?.baselineStart ?? null),
+          baselineFinish: wallClockToCivilMinutes(compared?.baselineFinish ?? null),
         });
       }
 
       return { ganttRows: mapped, rowsByKey: byKey, rowIndexByActId: byActId };
-    }, [rows]);
+    }, [comparison, rows]);
 
     const ganttLinks = useMemo<GanttLink[]>(() => {
       if (!showLinks || scheduleDoc.relationships.length === 0) return [];
@@ -385,6 +395,7 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
                 critical: showCritical,
                 links: showLinks,
                 drivingPath: drivingPathSet,
+                baseline: showBaseline,
               },
               selectedKey,
               hoveredRowKey: hover?.row.key ?? null,
@@ -416,6 +427,7 @@ export const ScheduleGantt = forwardRef<ScheduleGanttHandle, ScheduleGanttProps>
       scrollLeft,
       scrollTop,
       selectedKey,
+      showBaseline,
       showCritical,
       showLinks,
       size.height,

@@ -32,6 +32,7 @@ const TEST_THEME: GanttTheme = {
   statusLine: 'var(--gantt-status-line)',
   todayLine: 'var(--gantt-today-line)',
   gridLine: 'var(--gantt-grid-line)',
+  baseline: 'var(--gantt-baseline)',
 };
 
 const origin = civilDaysFromYmd(2026, 1, 5) * MINUTES_PER_DAY; // Mon Jan 5, 2026
@@ -54,6 +55,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: true,
         isNearCritical: false,
         label: 'Phase 1',
+        baselineStart: null,
+        baselineFinish: null,
       },
       {
         key: 'act:a1',
@@ -65,6 +68,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: true,
         isNearCritical: false,
         label: 'Excavation',
+        baselineStart: null,
+        baselineFinish: null,
       },
       {
         key: 'act:a2',
@@ -76,6 +81,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: false,
         isNearCritical: false,
         label: 'Handover',
+        baselineStart: null,
+        baselineFinish: null,
       },
       {
         key: 'act:a3',
@@ -87,6 +94,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: false,
         isNearCritical: false,
         label: 'Site supervision',
+        baselineStart: null,
+        baselineFinish: null,
       },
     ];
 
@@ -99,7 +108,7 @@ describe('Gantt headless renderer (S10, S12)', () => {
       statusMinute: origin + 3 * MINUTES_PER_DAY,
       todayMinute: origin + 4 * MINUTES_PER_DAY,
       nonWorkingDays: isWeekend,
-      show: { critical: true, links: true, drivingPath: null },
+      show: { critical: true, links: true, drivingPath: null, baseline: false },
       selectedKey: 'act:a1',
       theme: TEST_THEME,
     };
@@ -178,6 +187,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: i % 10 === 0,
         isNearCritical: false,
         label: `Activity ${i}`,
+        baselineStart: null,
+        baselineFinish: null,
       });
     }
 
@@ -191,7 +202,7 @@ describe('Gantt headless renderer (S10, S12)', () => {
       statusMinute: null,
       todayMinute: null,
       nonWorkingDays: isWeekend,
-      show: { critical: true, links: true, drivingPath: null },
+      show: { critical: true, links: true, drivingPath: null, baseline: false },
       selectedKey: null,
       theme: TEST_THEME,
     });
@@ -224,6 +235,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: true,
         isNearCritical: false,
         label: 'A1',
+        baselineStart: null,
+        baselineFinish: null,
       },
       {
         key: 'act:a2',
@@ -235,6 +248,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: true,
         isNearCritical: false,
         label: 'A2',
+        baselineStart: null,
+        baselineFinish: null,
       },
       {
         key: 'act:a3',
@@ -246,6 +261,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: false,
         isNearCritical: false,
         label: 'A3',
+        baselineStart: null,
+        baselineFinish: null,
       },
     ];
 
@@ -286,6 +303,7 @@ describe('Gantt headless renderer (S10, S12)', () => {
         critical: true,
         links: true,
         drivingPath: new Set(['act:a1', 'act:a2', 'rel:r1']),
+        baseline: false,
       },
       selectedKey: 'act:a2',
       theme: TEST_THEME,
@@ -325,7 +343,7 @@ describe('Gantt headless renderer (S10, S12)', () => {
       statusMinute: null,
       todayMinute: null,
       nonWorkingDays: isWeekend,
-      show: { critical: true, links: false, drivingPath: null },
+      show: { critical: true, links: false, drivingPath: null, baseline: false },
       selectedKey: null,
       theme: TEST_THEME,
     });
@@ -344,6 +362,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: false,
         isNearCritical: false,
         label: 'A1',
+        baselineStart: null,
+        baselineFinish: null,
       },
       {
         key: 'act:a2',
@@ -355,6 +375,8 @@ describe('Gantt headless renderer (S10, S12)', () => {
         isCritical: false,
         isNearCritical: false,
         label: 'A2',
+        baselineStart: null,
+        baselineFinish: null,
       },
     ];
 
@@ -367,7 +389,7 @@ describe('Gantt headless renderer (S10, S12)', () => {
       statusMinute: null,
       todayMinute: null,
       nonWorkingDays: isWeekend,
-      show: { critical: true, links: true, drivingPath: null },
+      show: { critical: true, links: true, drivingPath: null, baseline: false },
       selectedKey: 'act:a1',
       hoveredRowKey: 'act:a2',
       editMode: true,
@@ -425,5 +447,74 @@ describe('Gantt headless renderer (S10, S12)', () => {
       ),
     ).toBe(true);
     expect(linkDraw.calls.some((c) => c.op === 'text' && c.args[2] === 'FS')).toBe(true);
+  });
+});
+
+const THEME = TEST_THEME;
+const DAY = MINUTES_PER_DAY;
+
+function taskRow(overrides: Partial<GanttRow>): GanttRow {
+  return {
+    key: 'act:t1',
+    kind: 'activity',
+    activityType: 'task',
+    start: 0,
+    finish: DAY,
+    progressFinish: null,
+    isCritical: false,
+    isNearCritical: false,
+    label: 'Task',
+    baselineStart: null,
+    baselineFinish: null,
+    ...overrides,
+  };
+}
+
+function sceneWith(overrides: Partial<GanttScene>): GanttScene {
+  return {
+    rows: [],
+    links: [],
+    timescale: createTimescale('day', 0),
+    scrollTop: 0,
+    scrollLeft: 0,
+    statusMinute: null,
+    todayMinute: null,
+    nonWorkingDays: () => false,
+    show: { critical: true, links: false, drivingPath: null, baseline: false },
+    selectedKey: null,
+    theme: THEME,
+    ...overrides,
+  };
+}
+
+describe('Gantt baseline bars (R26)', () => {
+  it('draws a 4 px baseline bar under a 12 px current bar while comparing (R26)', () => {
+    const draw = createRecordingDraw2D(400, 64);
+    renderGantt(
+      draw,
+      sceneWith({
+        rows: [
+          taskRow({ start: DAY, finish: 3 * DAY, baselineStart: DAY, baselineFinish: 2 * DAY }),
+        ],
+        show: { critical: true, links: false, drivingPath: null, baseline: true },
+      }),
+    );
+    const rects = draw.calls.filter((c) => c.op === 'fillRect').map((c) => c.args);
+    expect(rects).toContainEqual([expect.any(Number), 5, expect.any(Number), 12, THEME.bar]);
+    expect(rects).toContainEqual([expect.any(Number), 22, expect.any(Number), 4, THEME.baseline]);
+  });
+  it('draws rows as before when not comparing', () => {
+    const draw = createRecordingDraw2D(400, 64);
+    renderGantt(
+      draw,
+      sceneWith({
+        rows: [
+          taskRow({ start: DAY, finish: 3 * DAY, baselineStart: DAY, baselineFinish: 2 * DAY }),
+        ],
+      }),
+    );
+    const rects = draw.calls.filter((c) => c.op === 'fillRect').map((c) => c.args);
+    expect(rects).toContainEqual([expect.any(Number), 8, expect.any(Number), 16, THEME.bar]);
+    expect(rects.some((r) => r[4] === THEME.baseline)).toBe(false);
   });
 });

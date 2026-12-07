@@ -634,6 +634,7 @@ function ScheduleEditorWorkspace({
             showCritical={editor.showCritical}
             showLinks={editor.showLinks}
             drivingPath={editor.drivingPath}
+            comparison={comparison}
             zoom={zoom}
             mode={editor.mode}
             onDispatch={editor.dispatch}

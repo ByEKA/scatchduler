@@ -94,6 +94,60 @@ beforeEach(() => {
 });
 
 describe('ScheduleGantt', () => {
+  it('draws a baseline bar for each compared activity (R26)', async () => {
+    const ctx = makeMockCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    const doc = makeDocument({
+      activities: [
+        makeActivity({
+          id: 'a1',
+          code: 'A1',
+          originalDuration: 2400,
+          sourceDates: importedDates('2026-01-05T08:00', '2026-01-09T17:00'),
+        }),
+      ],
+    });
+    const comparison = {
+      activities: {
+        a1: {
+          baselineStart: '2026-01-05T08:00',
+          baselineFinish: '2026-01-08T17:00',
+          startVariance: 0,
+          finishVariance: -480,
+        },
+      },
+      added: 0,
+      removed: 0,
+      duplicateCodes: 0,
+      baselineFinish: '2026-01-08T17:00',
+      forecastFinish: '2026-01-09T17:00',
+      finishVariance: -480,
+    };
+    render(
+      <ScheduleGantt
+        rows={buildVisibleRows(doc, null, {}, new Set())}
+        document={doc}
+        summary={null}
+        selectedKey={null}
+        showCritical
+        showLinks={false}
+        drivingPath={null}
+        zoom="day"
+        comparison={comparison}
+        onZoomChange={vi.fn()}
+        onSelectKey={vi.fn()}
+        scrollTop={0}
+        onScrollTopChange={vi.fn()}
+      />,
+    );
+    // Row 0: the current bar is 12 px at y 5 and the baseline bar 4 px at y 22.
+    await vi.waitFor(() => {
+      const rects = vi.mocked(ctx.fillRect).mock.calls;
+      expect(rects).toContainEqual([expect.any(Number), 22, expect.any(Number), 4]);
+      expect(rects).toContainEqual([expect.any(Number), 5, expect.any(Number), 12]);
+    });
+  });
+
   it('selects row on bar click, shows hover tooltip, and zooms on Ctrl+Wheel', () => {
     const doc = makeDocument({
       settings: { ...makeDocument().settings, displayMode: 'as_imported' },
