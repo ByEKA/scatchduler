@@ -55,7 +55,7 @@ export function ScheduleStatusBar({
       : `Calculated (${PROFILE_LABELS[profile]})`;
 
   const countText = isFiltered
-    ? `${shownActivities.toLocaleString('en-US')} of ${totalActivities.toLocaleString('en-US')}`
+    ? `${shownActivities.toLocaleString('en-US')} of ${totalActivities.toLocaleString('en-US')} activities`
     : `${totalActivities.toLocaleString('en-US')} ${totalActivities === 1 ? 'activity' : 'activities'}`;
 
   return (

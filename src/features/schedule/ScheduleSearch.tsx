@@ -106,6 +106,8 @@ export function ScheduleSearch({
         variant={filterActive ? 'secondary' : 'outline'}
         size="xs"
         aria-pressed={filterActive}
+        // Release 1 R23 adds a Filter menu; this toggle's name tells the two apart.
+        aria-label="Filter matches"
         onClick={onToggleFilter}
         className={cn(
           'gap-1',

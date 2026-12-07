@@ -54,7 +54,7 @@ describe('ScheduleStatusBar', () => {
       />,
     );
     expect(bar).toHaveTextContent('UP-02 · Status date — · Calculated (P6)');
-    expect(bar).toHaveTextContent('5 of 120 · Day · Calculated in 15 ms');
+    expect(bar).toHaveTextContent('5 of 120 activities · Day · Calculated in 15 ms');
 
     rerender(
       <ScheduleStatusBar

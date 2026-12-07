@@ -89,7 +89,7 @@ describe('ScheduleSearch', () => {
     expect(onJump).toHaveBeenLastCalledWith('a2');
 
     // Filter toggle
-    const filterBtn = screen.getByRole('button', { name: 'Filter' });
+    const filterBtn = screen.getByRole('button', { name: 'Filter matches' });
     expect(filterBtn).toHaveAttribute('aria-pressed', 'false');
     await user.click(filterBtn);
     expect(filterBtn).toHaveAttribute('aria-pressed', 'true');

@@ -192,7 +192,8 @@ test('supports Ctrl+F search, match counter and ancestor-preserving Filter', asy
   await search.fill('A1030');
   await expect(page.getByText('1 of 1')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Filter' }).click();
+  // The search's Filter toggle; its name tells it apart from the toolbar's Filter menu (R23).
+  await page.getByRole('button', { name: 'Filter matches' }).click();
   const grid = page.getByRole('treegrid', { name: 'Schedule activities' });
   await expect(grid).toContainText('Construction works');
   await expect(grid).toContainText('Substructure');

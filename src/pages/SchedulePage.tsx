@@ -35,6 +35,8 @@ import {
 import { CompareWithSelect } from '@/features/schedule/CompareWithSelect';
 import { CycleErrorBanner } from '@/features/schedule/CycleErrorBanner';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
+import { FilterMenu } from '@/features/schedule/FilterMenu';
+import { effectiveFilters, matchingActivityIds } from '@/features/schedule/filters';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
 import {
@@ -64,10 +66,23 @@ import { useProjectSchedules } from '@/hooks/useProjectSchedules';
 import { useScheduleComparison } from '@/hooks/useScheduleComparison';
 import { comparisonFailedNotice } from '@/features/schedule/comparison-notices';
 import { useScheduleDocument } from '@/hooks/useScheduleDocument';
+import { useScheduleFilters } from '@/hooks/useScheduleFilters';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
 import { errorMessage, isNotFoundError } from '@/lib/format';
 import { readKey, UI_SCHEDULE_DETAILS_KEY, writeKey } from '@/lib/storage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+
+/** The activities both sets keep; `null` stands for no filter. */
+function intersectActivityIds(
+  a: ReadonlySet<string> | null,
+  b: ReadonlySet<string> | null,
+): ReadonlySet<string> | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  const both = new Set<string>();
+  for (const id of a) if (b.has(id)) both.add(id);
+  return both;
+}
 
 /** R15: the status-bar notice for codes that appear more than once on either side. */
 function duplicateCodesNotice(count: number): string {
@@ -113,6 +128,7 @@ function ScheduleEditorWorkspace({
   const [searchQuery, setSearchQuery] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
   const [filterActive, setFilterActive] = useState(false);
+  const [storedFilters, setFilters] = useScheduleFilters(schedule.id);
   const [detailsOpen, setDetailsOpen] = useState<boolean>(
     () => readKey(UI_SCHEDULE_DETAILS_KEY) === '1',
   );
@@ -132,7 +148,7 @@ function ScheduleEditorWorkspace({
     [editor.document.activities, searchQuery],
   );
 
-  const filterActivityIds = useMemo<ReadonlySet<string> | null>(() => {
+  const searchFilterIds = useMemo<ReadonlySet<string> | null>(() => {
     if (!filterActive || searchQuery.trim() === '') return null;
     return new Set(matches);
   }, [filterActive, matches, searchQuery]);
@@ -153,6 +169,23 @@ function ScheduleEditorWorkspace({
     other: compareWith,
     role: workspace.myRole,
   });
+
+  // Behind baseline needs a comparison; without one it is set aside, not an empty grid (controller
+  // decision for Task 13). It comes back when a comparison is ready.
+  const filters = useMemo(
+    () => effectiveFilters(storedFilters, comparison !== null),
+    [comparison, storedFilters],
+  );
+  // R23: the Filter menu's activities (over the dates shown on screen) AND the search in filter
+  // mode; buildVisibleRows keeps the WBS ancestors of what is left.
+  const menuFilterIds = useMemo(
+    () => matchingActivityIds(shownDocument, filters, comparison),
+    [comparison, filters, shownDocument],
+  );
+  const filterActivityIds = useMemo(
+    () => intersectActivityIds(menuFilterIds, searchFilterIds),
+    [menuFilterIds, searchFilterIds],
+  );
 
   const visibleRows = useMemo(
     () =>
@@ -521,6 +554,19 @@ function ScheduleEditorWorkspace({
             />
           </>
         }
+        filterSlot={
+          <FilterMenu
+            value={filters}
+            onChange={(next) =>
+              setFilters(
+                comparison === null && storedFilters.has('behindBaseline')
+                  ? new Set([...next, 'behindBaseline'])
+                  : next,
+              )
+            }
+            hasComparison={comparison !== null}
+          />
+        }
         searchSlot={
           <ScheduleSearch
             inputRef={searchInputRef}
@@ -675,7 +721,7 @@ function ScheduleEditorWorkspace({
         stale={editor.stale}
         totalActivities={editor.document.activities.length}
         shownActivities={
-          filterActivityIds !== null ? matches.length : editor.document.activities.length
+          filterActivityIds !== null ? filterActivityIds.size : editor.document.activities.length
         }
         isFiltered={filterActivityIds !== null}
         zoom={zoom}

@@ -65,6 +65,8 @@ export interface ScheduleToolbarProps {
   onJumpToActivity?: (activityId: string) => void;
   settingsSlot?: ReactNode;
   warningsSlot?: ReactNode;
+  /** The Filter menu (Release 1 R23), placed before the search. */
+  filterSlot?: ReactNode;
   searchSlot?: ReactNode;
   /** The grid view select (R24), placed at the start of the right group. */
   viewSlot?: ReactNode;
@@ -98,6 +100,7 @@ export function ScheduleToolbar({
   onJumpToActivity,
   settingsSlot,
   warningsSlot,
+  filterSlot,
   searchSlot,
   viewSlot,
   onUpdateProgress,
@@ -381,7 +384,7 @@ export function ScheduleToolbar({
         )}
       </div>
 
-      {/* Right: Grid view, timeline toggles, zoom, details & search */}
+      {/* Right: Grid view, timeline toggles, zoom, details, filters & search */}
       <div className="flex flex-wrap items-center gap-1.5">
         {viewSlot}
 
@@ -465,6 +468,7 @@ export function ScheduleToolbar({
           Details
         </Button>
 
+        {filterSlot}
         {searchSlot}
       </div>
 
