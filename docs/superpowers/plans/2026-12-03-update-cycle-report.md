@@ -1952,7 +1952,7 @@ test('runs one full update cycle and exports the report (S5)', async ({ page }) 
   await page.getByLabel('Edit actual start for A1020').press('Enter');
   await page.getByRole('combobox', { name: 'Compare with' }).click();
   await page.getByRole('option', { name: /Baseline \(BL-01\)/ }).click();
-  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Behind baseline' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Schedule status' })).toContainText(' of ');
