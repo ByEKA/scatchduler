@@ -6,6 +6,8 @@ import {
   checkDeleteKeepsCurrent,
   checkNewScheduleCode,
   checkProjectStatusDate,
+  checkUpdateNumberFree,
+  checkUpdateStart,
   compareSchedules,
   currentScheduleOf,
   makeCurrent,
@@ -24,6 +26,7 @@ import type {
   NewScheduleInput,
   NewTeamWorkspaceInput,
   SaveScheduleDocumentInput,
+  StartScheduleUpdateInput,
   UpdateProjectInput,
   UpdateScheduleDetailsInput,
 } from '@/data/repository';
@@ -929,83 +932,45 @@ export class MockRepository implements DataRepository {
     return this.run('write', () => {
       const nowDate = this.now();
       const timestamp = nowDate.toISOString();
-      const nowMs = nowDate.getTime();
-      const result = this.commit((db) => {
-        const source = db.schedules.find((s) => s.id === input.scheduleId);
-        const project = db.projects.find((p) => p.id === source?.projectId);
-        if (!source || !project || !hasRole(db, project.workspaceId, 'viewer')) {
-          throw new RepositoryError('not_found', SCHEDULE_NOT_FOUND);
-        }
-        if (!hasRole(db, project.workspaceId, 'editor')) {
-          throw new RepositoryError('forbidden', NO_PERMISSION);
-        }
-        const name = input.name.trim();
-        if (name === '') {
-          throw new RepositoryError('validation', 'Enter a schedule name.');
-        }
-        if (name.length > 120) {
-          throw new RepositoryError('validation', 'Use 120 characters or fewer.');
-        }
-        const code = checkNewScheduleCode(db.schedules, project.id, input.code);
-        const folderId = input.folderId === undefined ? source.folderId : input.folderId;
-        if (
-          folderId !== null &&
-          !db.folders.some((f) => f.id === folderId && f.projectId === project.id)
-        ) {
-          throw new RepositoryError('validation', 'Choose a folder in this project.');
-        }
-        const newScheduleId = crypto.randomUUID();
-        const newDataFilePath =
-          source.dataFilePath === null
-            ? null
-            : scheduleDataPath(project.workspaceId, project.id, newScheduleId);
-        const copy: MockSchedule = {
-          id: newScheduleId,
-          projectId: project.id,
-          folderId,
-          copiedFromId: source.id,
-          name,
-          code,
-          notes: source.notes,
-          statusDate: source.statusDate,
-          source: source.source,
-          sourceFileName: source.sourceFileName,
-          sourceFormat: source.sourceFormat,
-          isCurrent: false,
-          baseline: 'none',
-          updateNumber: null,
-          archivedAt: null,
-          activityCount: source.activityCount,
-          sourceProjectCode: source.sourceProjectCode,
-          importReport: source.importReport,
-          importMapping: source.importMapping,
-          lock: null,
-          dataRevision: newDataFilePath === null ? 0 : 1,
-          dataFilePath: newDataFilePath,
-          calculationMode: source.calculationMode,
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        };
-        db.schedules.push(copy);
-        project.updatedAt = timestamp;
-        return {
-          schedule: toSchedule(copy, nowMs),
-          sourceId: source.id,
-          sourceDataFilePath: source.dataFilePath,
-          newDataFilePath,
-        };
+      const { source, copy } = this.commit((db) => {
+        const { source, project } = this.copySourceOf(db, input.scheduleId);
+        return { source, copy: this.addCopy(db, source, project, input, timestamp) };
       });
-      if (result.sourceDataFilePath !== null && result.newDataFilePath !== null) {
-        const snapshot = this.store.readSnapshot(result.sourceDataFilePath);
-        if (snapshot !== null) {
-          this.store.writeSnapshot(result.newDataFilePath, snapshot);
+      this.copyStoredFiles(source, copy);
+      return toSchedule(copy, nowDate.getTime());
+    });
+  }
+
+  /**
+   * `start_schedule_update`'s checks in its order (the source and the role, then
+   * `checkUpdateStart`), the copy's core, the update number (R7), and the current flag when asked
+   * (R1, R6), all in one commit, so a refusal leaves no copy behind (D13).
+   */
+  startScheduleUpdate(input: StartScheduleUpdateInput): Promise<Schedule> {
+    return this.run('write', () => {
+      const nowDate = this.now();
+      const timestamp = nowDate.toISOString();
+      const { source, copy } = this.commit((db) => {
+        const { source, project } = this.copySourceOf(db, input.scheduleId);
+        checkUpdateStart(source, input);
+        const copy = this.addCopy(
+          db,
+          source,
+          project,
+          { name: input.name, code: input.code },
+          timestamp,
+        );
+        checkUpdateNumberFree(db.schedules, project.id, input.updateNumber, copy.id);
+        copy.statusDate = input.statusDate;
+        copy.updateNumber = input.updateNumber;
+        if (input.makeCurrent) {
+          makeCurrent(db.schedules, copy.id);
+          syncProjectStatusDate(project, db.schedules);
         }
-      }
-      const originalFile = this.originals.get(result.sourceId);
-      if (originalFile !== undefined) {
-        this.originals.set(result.schedule.id, originalFile);
-      }
-      return result.schedule;
+        return { source, copy };
+      });
+      this.copyStoredFiles(source, copy);
+      return toSchedule(copy, nowDate.getTime());
     });
   }
 
@@ -1610,6 +1575,106 @@ export class MockRepository implements DataRepository {
       throw new RepositoryError('forbidden', NO_PERMISSION);
     }
     return { schedule, project };
+  }
+
+  /**
+   * The schedule a copy starts from and its project, in `copy_schedule`'s order: an unknown
+   * schedule, or one outside the caller's workspaces, is 'not_found' "Schedule not found"; a
+   * viewer 'forbidden'.
+   */
+  private copySourceOf(db: MockDb, scheduleId: ID): { source: MockSchedule; project: Project } {
+    const source = db.schedules.find((s) => s.id === scheduleId);
+    const project = db.projects.find((p) => p.id === source?.projectId);
+    if (!source || !project || !hasRole(db, project.workspaceId, 'viewer')) {
+      throw new RepositoryError('not_found', SCHEDULE_NOT_FOUND);
+    }
+    if (!hasRole(db, project.workspaceId, 'editor')) {
+      throw new RepositoryError('forbidden', NO_PERMISSION);
+    }
+    return { source, project };
+  }
+
+  /**
+   * The core of a copy inside a commit (P4 later R6), after `copySourceOf`: the name (1–120
+   * characters), the code (R8) and the folder (the source's when `folderId` is left out) are
+   * checked as `copy_schedule` checks them. The copy joins the project, not current, without a
+   * baseline or an update number, and the project's `updatedAt` moves. The caller copies the
+   * stored files after the commit (`copyStoredFiles`).
+   */
+  private addCopy(
+    db: MockDb,
+    source: MockSchedule,
+    project: Project,
+    input: { name: string; code: string; folderId?: ID | null },
+    timestamp: ISODateTime,
+  ): MockSchedule {
+    const name = input.name.trim();
+    if (name === '') {
+      throw new RepositoryError('validation', 'Enter a schedule name.');
+    }
+    if (name.length > 120) {
+      throw new RepositoryError('validation', 'Use 120 characters or fewer.');
+    }
+    const code = checkNewScheduleCode(db.schedules, project.id, input.code);
+    const folderId = input.folderId === undefined ? source.folderId : input.folderId;
+    if (
+      folderId !== null &&
+      !db.folders.some((f) => f.id === folderId && f.projectId === project.id)
+    ) {
+      throw new RepositoryError('validation', 'Choose a folder in this project.');
+    }
+    const newScheduleId = crypto.randomUUID();
+    const newDataFilePath =
+      source.dataFilePath === null
+        ? null
+        : scheduleDataPath(project.workspaceId, project.id, newScheduleId);
+    const copy: MockSchedule = {
+      id: newScheduleId,
+      projectId: project.id,
+      folderId,
+      copiedFromId: source.id,
+      name,
+      code,
+      notes: source.notes,
+      statusDate: source.statusDate,
+      source: source.source,
+      sourceFileName: source.sourceFileName,
+      sourceFormat: source.sourceFormat,
+      isCurrent: false,
+      baseline: 'none',
+      updateNumber: null,
+      archivedAt: null,
+      activityCount: source.activityCount,
+      sourceProjectCode: source.sourceProjectCode,
+      importReport: source.importReport,
+      importMapping: source.importMapping,
+      lock: null,
+      dataRevision: newDataFilePath === null ? 0 : 1,
+      dataFilePath: newDataFilePath,
+      calculationMode: source.calculationMode,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    db.schedules.push(copy);
+    project.updatedAt = timestamp;
+    return copy;
+  }
+
+  /** After a committed copy: the copy gets the source's snapshot and kept original. */
+  private copyStoredFiles(
+    source: Pick<MockSchedule, 'id' | 'dataFilePath'>,
+    copy: Pick<MockSchedule, 'id' | 'dataFilePath'>,
+  ): void {
+    if (source.dataFilePath !== null && copy.dataFilePath !== null) {
+      const snapshot = this.store.readSnapshot(source.dataFilePath);
+      if (snapshot !== null) {
+        this.store.writeSnapshot(copy.dataFilePath, snapshot);
+      }
+    }
+    const originalFile = this.originals.get(source.id);
+    if (originalFile !== undefined) {
+      this.originals.set(copy.id, originalFile);
+    }
   }
 
   /**

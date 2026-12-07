@@ -187,6 +187,62 @@ export function applyDetails<S extends RuleSchedule>(
   return schedule;
 }
 
+/**
+ * Release 1 R19–R21: the checks `start_schedule_update` makes before it copies, in its order, each
+ * 'validation' with the database's copy: an archived source; a trimmed name over 80 characters
+ * (the `schedules.name` limit, while the copy itself allows 120); no status date; a status date
+ * that isn't after the source's; an update number outside 1–999.
+ */
+export function checkUpdateStart(
+  source: RuleSchedule,
+  input: { name: string; statusDate: ISODate | null; updateNumber: number | null },
+): void {
+  if (source.archivedAt !== null) {
+    throw new RepositoryError('validation', 'Restore this schedule before starting an update.');
+  }
+  if (charLength(input.name.trim()) > 80) {
+    throw new RepositoryError('validation', 'Use 80 characters or fewer.');
+  }
+  const { statusDate, updateNumber } = input;
+  if (statusDate === null || statusDate === '') {
+    throw new RepositoryError('validation', 'Enter the status date.');
+  }
+  // 'YYYY-MM-DD' strings sort in calendar order, so date-only values are never parsed here.
+  if (source.statusDate !== null && statusDate <= source.statusDate) {
+    throw new RepositoryError(
+      'validation',
+      'Choose a status date after the one this update starts from.',
+    );
+  }
+  if (
+    updateNumber === null ||
+    !Number.isInteger(updateNumber) ||
+    updateNumber < 1 ||
+    updateNumber > 999
+  ) {
+    throw new RepositoryError('validation', 'Enter an update number from 1 to 999.');
+  }
+}
+
+/**
+ * R7 for an update number a write gives `scheduleId`: 'conflict' when another schedule of
+ * `projectId` already holds it (the database's `schedules_project_update_uq`).
+ */
+export function checkUpdateNumberFree(
+  schedules: readonly RuleSchedule[],
+  projectId: ID,
+  updateNumber: number,
+  scheduleId: ID,
+): void {
+  if (
+    schedules.some(
+      (s) => s.projectId === projectId && s.id !== scheduleId && s.updateNumber === updateNumber,
+    )
+  ) {
+    throw new RepositoryError('conflict', UPDATE_NUMBER_TAKEN);
+  }
+}
+
 /** R9: the most schedules one archive or delete takes. */
 const MAX_SCHEDULE_SET = 500;
 

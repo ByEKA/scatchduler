@@ -171,6 +171,9 @@ function fromPostgres(error: ErrorRecord, code: string, notFound: string | undef
       return stringField(error, 'hint') === 'app' && message !== ''
         ? make('conflict', message, error)
         : make('conflict', SAVED_MEANWHILE, error);
+    case '40P01':
+      // A deadlock between two writes to the same project: one was rolled back (Release 1 R21).
+      return make('conflict', SAVED_MEANWHILE, error);
     case '42501':
       return make('forbidden', undefined, error);
     case 'PGRST116':

@@ -58,6 +58,11 @@ describe('toRepositoryError', () => {
       'This schedule is being edited by Olive.',
     ],
     [
+      pg('40P01', 'deadlock detected'),
+      'conflict',
+      'Another change was saved at the same time. Refresh and try again.',
+    ],
+    [
       pg('23514', 'A workspace needs at least one owner.', 'app'),
       'validation',
       'A workspace needs at least one owner.',

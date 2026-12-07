@@ -671,6 +671,9 @@ isOneToOne: false
 "set_schedules_archived":
 { Args: { "p_archived": boolean,"p_schedule_ids": (string)[] }; Returns: undefined
                            },
+"start_schedule_update":
+{ Args: { "p_code": string,"p_data_file_path": string,"p_make_current": boolean,"p_name": string,"p_new_schedule_id": string,"p_schedule_id": string,"p_source_file_path": string,"p_status_date": string,"p_update_number": number }; Returns: string
+                           },
 "update_member_role":
 { Args: { "p_role": string,"p_user_id": string,"p_workspace_id": string }; Returns: undefined
                            },

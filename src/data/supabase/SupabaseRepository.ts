@@ -11,6 +11,7 @@ import type {
   NewScheduleInput,
   NewTeamWorkspaceInput,
   SaveScheduleDocumentInput,
+  StartScheduleUpdateInput,
   UpdateProjectInput,
   UpdateScheduleDetailsInput,
 } from '@/data/repository';
@@ -285,56 +286,51 @@ export class SupabaseRepository implements DataRepository {
 
   async copySchedule(input: CopyScheduleInput): Promise<Schedule> {
     return this.run(async () => {
-      const { data: source, error: sourceError } = await this.client
-        .from('schedules')
-        .select('id, project_id, source_file_path, source_format, data_file_path')
-        .eq('id', asUuid(input.scheduleId))
-        .maybeSingle();
-      if (sourceError) throw sourceError;
-      if (source === null) throw new RepositoryError('not_found', SCHEDULE_NOT_FOUND);
-      const project = await this.projectRef(source.project_id);
-
-      const newScheduleId = crypto.randomUUID();
-      let newSourcePath: string | null = null;
-      if (source.source_file_path !== null) {
-        const format = (source.source_format ?? 'xer') as ImportFormat;
-        newSourcePath = `${project.workspace_id}/${project.id}/${crypto.randomUUID()}.${STORED_SUFFIX[format]}`;
-        const copyImport = await this.client.storage
-          .from(IMPORTS)
-          .copy(source.source_file_path, newSourcePath);
-        if (copyImport.error) throw copyImport.error;
-      }
-
-      let newDataPath: string | null = null;
-      if (source.data_file_path !== null) {
-        newDataPath = scheduleDataPath(project.workspace_id, project.id, newScheduleId);
-        const copyData = await this.client.storage
-          .from(SCHEDULE_DATA_BUCKET)
-          .copy(source.data_file_path, newDataPath);
-        if (copyData.error) {
-          if (newSourcePath) await this.removeQuietly(IMPORTS, newSourcePath);
-          throw copyData.error;
-        }
-      }
-
+      const files = await this.copyScheduleFiles(input.scheduleId);
       const keepSourceFolder = input.folderId === undefined;
       const targetFolderId =
         input.folderId === undefined || input.folderId === null ? null : asUuid(input.folderId);
       const { data, error } = await this.client.rpc('copy_schedule', {
-        p_schedule_id: source.id,
-        p_new_schedule_id: newScheduleId,
+        p_schedule_id: files.sourceId,
+        p_new_schedule_id: files.newScheduleId,
         p_name: input.name,
         p_code: input.code,
         p_folder_id: targetFolderId as string,
         p_keep_source_folder: keepSourceFolder,
-        p_source_file_path: newSourcePath as string,
-        p_data_file_path: newDataPath as string,
+        p_source_file_path: files.sourceFilePath as string,
+        p_data_file_path: files.dataFilePath as string,
       });
       if (error) {
-        await Promise.all([
-          ...(newSourcePath ? [this.removeQuietly(IMPORTS, newSourcePath)] : []),
-          ...(newDataPath ? [this.removeQuietly(SCHEDULE_DATA_BUCKET, newDataPath)] : []),
-        ]);
+        await files.cleanup();
+        throw error;
+      }
+      return this.scheduleItem(data);
+    });
+  }
+
+  /**
+   * `start_schedule_update` copies the schedule as `copy_schedule` does (the same storage-copy
+   * protocol) and sets the status date, the update number and the current flag in one
+   * transaction (R21, D13); when it refuses, the copied files are removed again.
+   */
+  async startScheduleUpdate(input: StartScheduleUpdateInput): Promise<Schedule> {
+    return this.run(async () => {
+      const files = await this.copyScheduleFiles(input.scheduleId);
+      const { data, error } = await this.client.rpc('start_schedule_update', {
+        p_schedule_id: files.sourceId,
+        p_new_schedule_id: files.newScheduleId,
+        p_name: input.name,
+        p_code: input.code,
+        p_status_date: input.statusDate,
+        p_update_number: input.updateNumber,
+        p_make_current: input.makeCurrent,
+        // The generated types mark every argument as required text; a schedule without a stored
+        // original or snapshot passes null.
+        p_source_file_path: files.sourceFilePath as string,
+        p_data_file_path: files.dataFilePath as string,
+      });
+      if (error) {
+        await files.cleanup();
         throw error;
       }
       return this.scheduleItem(data);
@@ -1073,6 +1069,67 @@ export class SupabaseRepository implements DataRepository {
       .single();
     if (error) throw error;
     return mapScheduleItem(data);
+  }
+
+  /**
+   * The storage side of a schedule copy (P4 later R6), before the RPC that records it: reads the
+   * source ('not_found' "Schedule not found" when it can't be seen), copies its stored original
+   * and snapshot to new paths for a new schedule id, and returns those paths with a cleanup that
+   * removes the copied files again (best effort) when the RPC refuses. A failed snapshot copy
+   * removes the copied original before it throws.
+   */
+  private async copyScheduleFiles(scheduleId: ID): Promise<{
+    sourceId: ID;
+    newScheduleId: ID;
+    sourceFilePath: string | null;
+    dataFilePath: string | null;
+    cleanup: () => Promise<void>;
+  }> {
+    const { data: source, error: sourceError } = await this.client
+      .from('schedules')
+      .select('id, project_id, source_file_path, source_format, data_file_path')
+      .eq('id', asUuid(scheduleId))
+      .maybeSingle();
+    if (sourceError) throw sourceError;
+    if (source === null) throw new RepositoryError('not_found', SCHEDULE_NOT_FOUND);
+    const project = await this.projectRef(source.project_id);
+
+    const newScheduleId = crypto.randomUUID();
+    let newSourcePath: string | null = null;
+    if (source.source_file_path !== null) {
+      const format = (source.source_format ?? 'xer') as ImportFormat;
+      newSourcePath = `${project.workspace_id}/${project.id}/${crypto.randomUUID()}.${STORED_SUFFIX[format]}`;
+      const copyImport = await this.client.storage
+        .from(IMPORTS)
+        .copy(source.source_file_path, newSourcePath);
+      if (copyImport.error) throw copyImport.error;
+    }
+
+    let newDataPath: string | null = null;
+    if (source.data_file_path !== null) {
+      newDataPath = scheduleDataPath(project.workspace_id, project.id, newScheduleId);
+      const copyData = await this.client.storage
+        .from(SCHEDULE_DATA_BUCKET)
+        .copy(source.data_file_path, newDataPath);
+      if (copyData.error) {
+        if (newSourcePath) await this.removeQuietly(IMPORTS, newSourcePath);
+        throw copyData.error;
+      }
+    }
+
+    const cleanup = async (): Promise<void> => {
+      await Promise.all([
+        ...(newSourcePath ? [this.removeQuietly(IMPORTS, newSourcePath)] : []),
+        ...(newDataPath ? [this.removeQuietly(SCHEDULE_DATA_BUCKET, newDataPath)] : []),
+      ]);
+    };
+    return {
+      sourceId: source.id,
+      newScheduleId,
+      sourceFilePath: newSourcePath,
+      dataFilePath: newDataPath,
+      cleanup,
+    };
   }
 
   /** The schedule, project and workspace ids for an R8 snapshot upload path. */

@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(45);
+select plan(46);
 
 select is_empty($$ select table_name from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public' $$,
   'anon has no privileges on public tables');
@@ -25,6 +25,7 @@ select table_privs_are('public', 'workspace_summaries', 'authenticated', array['
 select table_privs_are('public', 'workspace_summaries', 'anon', array[]::text[], 'anon cannot read the views');
 select function_privs_are('public', 'create_team_workspace', array['text'], 'authenticated', array['EXECUTE'], 'signed-in users call the RPCs');
 select function_privs_are('public', 'create_team_workspace', array['text'], 'anon', array[]::text[], 'anon cannot');
+select function_privs_are('public', 'start_schedule_update', array['uuid', 'uuid', 'text', 'text', 'date', 'integer', 'boolean', 'text', 'text'], 'authenticated', array['EXECUTE'], 'signed-in users start a schedule update');
 select column_privs_are('public', 'projects', c, 'authenticated', array['INSERT', 'SELECT', 'UPDATE'], format('projects.%s is set and edited', c))
   from unnest(array['program_id', 'status', 'stage', 'sector', 'location_lat', 'location_lng']) as c;
 select table_privs_are('public', 'schedules', 'authenticated', array['DELETE', 'SELECT'], 'schedules: select and delete at table level; columns for insert and update');
@@ -66,9 +67,10 @@ select set_eq($$
             ('public.renew_schedule_lock(uuid)'),
             ('public.save_schedule_data(uuid, integer, text, integer, text, date)'),
             ('public.set_current_schedule(uuid)'), ('public.set_schedules_archived(uuid[], boolean)'),
+            ('public.start_schedule_update(uuid, uuid, text, text, date, integer, boolean, text, text)'),
             ('public.update_member_role(uuid, uuid, text)'),
             ('public.update_schedule_details(uuid, text, text, date, text, text, integer)') $$,
-  'signed-in users can execute exactly the twenty-three RPCs and three app helpers');
+  'signed-in users can execute exactly the twenty-four RPCs and three app helpers');
 
 select * from finish();
 rollback;

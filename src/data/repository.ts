@@ -90,6 +90,16 @@ export interface CopyScheduleInput {
   folderId?: ID | null;
 }
 
+/** The next update of a schedule, started in one step (Release 1 R19–R21). */
+export interface StartScheduleUpdateInput {
+  scheduleId: ID;
+  name: string;
+  code: string;
+  statusDate: ISODate;
+  updateNumber: number;
+  makeCurrent: boolean;
+}
+
 /** One save of the Schedule details dialog. */
 export interface UpdateScheduleDetailsInput {
   scheduleId: ID;
@@ -184,6 +194,20 @@ export interface DataRepository {
   importSchedule(input: ImportScheduleInput): Promise<Schedule>;
   /** Duplicates a schedule with its snapshot and import metadata into the same project (R6). */
   copySchedule(input: CopyScheduleInput): Promise<Schedule>;
+  /**
+   * Starts the next update of a schedule in one write (Release 1 R21, D13): copies it as
+   * `copySchedule` does into the source's folder, without a baseline, then sets the status date
+   * and the update number and, with `makeCurrent`, makes the copy current (the project's status
+   * date follows it, R6). Checks, in this order: an unknown (or hidden) source 'not_found'
+   * "Schedule not found"; viewers 'forbidden'; then 'validation' for an archived source "Restore
+   * this schedule before starting an update.", a trimmed name over 80 characters "Use 80
+   * characters or fewer.", no status date "Enter the status date.", a status date not after the
+   * source's "Choose a status date after the one this update starts from." and an update number
+   * outside 1–999 "Enter an update number from 1 to 999."; then `copySchedule`'s name and code
+   * checks; a number another schedule of the project holds is 'conflict' "This update number is
+   * already used in this project.". A failure leaves no copy.
+   */
+  startScheduleUpdate(input: StartScheduleUpdateInput): Promise<Schedule>;
   /**
    * The project's schedules, archived included: status date descending with undated ones last,
    * then newest created, then by id. An unknown (or hidden) project gives `[]`.

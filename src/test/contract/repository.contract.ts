@@ -2,6 +2,7 @@
 // fixture, over data from the same seed definition, so all of them keep the same behaviors.
 // Generated values (IDs, emails, the trial end) come from the fixture; names and titles are the
 // seed's.
+import { addDays, format, parseISO } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 import type { DataRepository } from '@/data/repository';
 import type { ID, ISODateTime, ImportMapping, ProjectStatus, Role, Schedule } from '@/data/types';
@@ -1789,6 +1790,105 @@ export function runRepositoryContract(label: string, makeFixture: MakeRepository
         expect(lib.folders.map((fl) => fl.name)).toEqual(['Baselines', 'Monthly Updates']);
         expect(lib.schedules).toHaveLength(10);
         expect(lib.sharedWithMe).toHaveLength(2);
+      });
+    });
+
+    describe('schedule updates (Release 1)', () => {
+      const later = (date: string, days: number) =>
+        format(addDays(parseISO(date), days), 'yyyy-MM-dd');
+
+      it('starts the next update from a schedule in one step (R21)', async () => {
+        const f = await makeFixture();
+        const harbor = f.projectIds['003']!;
+        const up2 = (await f.repository.listSchedules(harbor)).find((s) => s.code === 'UP-02')!;
+        const statusDate = later(up2.statusDate!, 7);
+        const created = await f.repository.startScheduleUpdate({
+          scheduleId: up2.id,
+          name: 'Update 3',
+          code: 'UP-03',
+          statusDate,
+          updateNumber: 3,
+          makeCurrent: true,
+        });
+        expect(created).toMatchObject({
+          copiedFromId: up2.id,
+          name: 'Update 3',
+          code: 'UP-03',
+          statusDate,
+          updateNumber: 3,
+          isCurrent: true,
+          baseline: 'none',
+          hasScheduleData: true,
+          folderId: up2.folderId,
+        });
+        const after = await f.repository.listSchedules(harbor);
+        expect(after.find((s) => s.id === up2.id)!.isCurrent).toBe(false);
+        expect((await f.repository.getProject(harbor)).statusDate).toBe(statusDate);
+        expect((await f.repository.getScheduleDocument(created.id)).document).toEqual(
+          (await f.repository.getScheduleDocument(up2.id)).document,
+        );
+      });
+
+      it('can keep the current schedule, and refuses clashes and dates that aren’t later', async () => {
+        const f = await makeFixture();
+        const harbor = f.projectIds['003']!;
+        const up2 = (await f.repository.listSchedules(harbor)).find((s) => s.code === 'UP-02')!;
+        const base = {
+          scheduleId: up2.id,
+          name: 'Update 3',
+          code: 'UP-03',
+          statusDate: later(up2.statusDate!, 7),
+          updateNumber: 3,
+          makeCurrent: false,
+        };
+        await expect(
+          f.repository.startScheduleUpdate({ ...base, updateNumber: 2 }),
+        ).rejects.toMatchObject({
+          code: 'conflict',
+          message: 'This update number is already used in this project.',
+        });
+        await expect(
+          f.repository.startScheduleUpdate({ ...base, code: 'up-02' }),
+        ).rejects.toMatchObject({
+          code: 'conflict',
+          message: 'This code is already used in this project.',
+        });
+        await expect(
+          f.repository.startScheduleUpdate({ ...base, statusDate: up2.statusDate! }),
+        ).rejects.toMatchObject({
+          code: 'validation',
+          message: 'Choose a status date after the one this update starts from.',
+        });
+        await expect(
+          f.repository.startScheduleUpdate({ ...base, name: 'x'.repeat(81) }),
+        ).rejects.toMatchObject({ code: 'validation', message: 'Use 80 characters or fewer.' });
+        await expect(
+          f.repository.startScheduleUpdate({ ...base, updateNumber: 1000 }),
+        ).rejects.toMatchObject({
+          code: 'validation',
+          message: 'Enter an update number from 1 to 999.',
+        });
+        const kept = await f.repository.startScheduleUpdate(base);
+        expect(kept.isCurrent).toBe(false);
+        expect(
+          (await f.repository.listSchedules(harbor)).find((s) => s.id === up2.id)!.isCurrent,
+        ).toBe(true);
+      });
+
+      it('is for editors and owners only', async () => {
+        const f = await makeFixture({ teamRole: 'viewer' });
+        const tunnel = f.projectIds['T-01']!;
+        const la42 = (await f.repository.listSchedules(tunnel)).find((s) => s.code === 'LA-42')!;
+        await expect(
+          f.repository.startScheduleUpdate({
+            scheduleId: la42.id,
+            name: 'Look-ahead W43',
+            code: 'LA-43',
+            statusDate: later(la42.statusDate!, 7),
+            updateNumber: 1,
+            makeCurrent: true,
+          }),
+        ).rejects.toMatchObject({ code: 'forbidden' });
       });
     });
   });
