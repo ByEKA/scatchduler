@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   CalendarCheck,
   Check,
+  CopyPlus,
   FolderPlus,
   GitBranch,
   Link2,
@@ -72,6 +73,11 @@ export interface ScheduleToolbarProps {
   viewSlot?: ReactNode;
   /** Opens the Update progress dialog (Release 1 R12); its button shows in Edit mode. */
   onUpdateProgress?: () => void;
+  /**
+   * Opens the New update dialog (Release 1 R19); its button shows in View mode, for editors, on a
+   * schedule that isn't archived.
+   */
+  onNewUpdate?: () => void;
 }
 
 const OUTLINE_CLASSES = 'border-input bg-card dark:bg-card';
@@ -104,6 +110,7 @@ export function ScheduleToolbar({
   searchSlot,
   viewSlot,
   onUpdateProgress,
+  onNewUpdate,
 }: ScheduleToolbarProps): ReactElement {
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -343,6 +350,20 @@ export function ScheduleToolbar({
               </Button>
             )}
           </>
+        )}
+
+        {/* View mode: start the next update (R19) */}
+        {editor.mode === 'view' && onNewUpdate !== undefined && editable && !isArchived && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className={OUTLINE_CLASSES}
+            onClick={onNewUpdate}
+          >
+            <CopyPlus className="size-3.5" aria-hidden="true" />
+            New update
+          </Button>
         )}
 
         <Separator orientation="vertical" className="mx-0.5 h-5" />

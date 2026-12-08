@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { useBlocker, useParams, useSearchParams } from 'react-router';
+import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/common/EmptyState';
 import { PAGE_HEADING_CLASSES } from '@/components/common/PlaceholderPage';
@@ -27,6 +27,7 @@ import type { ProgressChanges, ScheduleDocument, WallClock } from '@/data/schedu
 import type { StatusDateChange } from '@/data/status-date';
 import type { Schedule, WorkspaceSummary } from '@/data/types';
 import { useDialogs } from '@/features/dialogs/DialogsProvider';
+import { readStartUpdate, type StartUpdateState } from '@/features/files/new-update-schema';
 import {
   useRegisterSchedulePalette,
   type SchedulePaletteCommandItem,
@@ -56,7 +57,10 @@ import { findMatchingActivityIds } from '@/features/schedule/search';
 import { selectedActivityIds } from '@/features/schedule/selection';
 import { SplitPane } from '@/features/schedule/SplitPane';
 import { UpdateProgressDialog } from '@/features/schedule/UpdateProgressDialog';
-import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
+import {
+  useScheduleEditor,
+  type ScheduleEditorController,
+} from '@/features/schedule/useScheduleEditor';
 import { canEdit } from '@/features/workspaces/roles';
 import { useCompareChoice } from '@/hooks/useCompareChoice';
 import { useGridView } from '@/hooks/useGridView';
@@ -66,11 +70,75 @@ import { useProjectSchedules } from '@/hooks/useProjectSchedules';
 import { useScheduleComparison } from '@/hooks/useScheduleComparison';
 import { comparisonFailedNotice } from '@/features/schedule/comparison-notices';
 import { useScheduleDocument } from '@/hooks/useScheduleDocument';
+import { useScheduleEngine } from '@/hooks/useScheduleEngine';
 import { useScheduleFilters } from '@/hooks/useScheduleFilters';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
 import { errorMessage, isNotFoundError } from '@/lib/format';
 import { readKey, UI_SCHEDULE_DETAILS_KEY, writeKey } from '@/lib/storage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+
+type StartUpdateRequest = StartUpdateState['startUpdate'];
+
+/**
+ * R22: opens an update the New update dialog just created in Edit mode. Unchecked, R2 applies the
+ * new status date as the first edit, with nothing calculated. Checked, the activities are
+ * progressed as planned from the stored dates, calculated with the source's status date, and the
+ * new status date and the progress are one `applyProgressUpdate` edit (D14): no calculation runs
+ * before it. If Edit mode can't start, nothing else runs. If the progress fails, R2 applies the new
+ * status date after all, so a Save never writes the source's date back to the new row (R21).
+ */
+async function openStartedUpdate({
+  request,
+  storedDocument,
+  newStatusDate,
+  enterEdit,
+  applyPendingStatusDate,
+  dispatch,
+  progressAsPlanned,
+  isMounted,
+}: {
+  request: StartUpdateRequest;
+  /** The document as loaded, before any edit or calculation. */
+  storedDocument: ScheduleDocument;
+  /** The schedule row's status date (R1): the one the update starts with. */
+  newStatusDate: WallClock | null;
+  enterEdit: ScheduleEditorController['enterEdit'];
+  applyPendingStatusDate: ScheduleEditorController['applyPendingStatusDate'];
+  dispatch: ScheduleEditorController['dispatch'];
+  progressAsPlanned: ReturnType<typeof useScheduleEngine>['progressAsPlanned'];
+  isMounted(): boolean;
+}): Promise<void> {
+  if (!request.progressAsPlanned) {
+    if (!(await enterEdit())) return;
+  } else {
+    if (!(await enterEdit({ applyPendingStatusDate: false }))) return;
+    if (newStatusDate !== null) {
+      try {
+        const result = await progressAsPlanned(storedDocument, 'all', newStatusDate);
+        if (!isMounted()) return;
+        const applied = dispatch({
+          type: 'applyProgressUpdate',
+          statusDate: newStatusDate,
+          changes: result.changes,
+        });
+        if (!applied.ok) {
+          applyPendingStatusDate();
+          toast.error(applied.error);
+          return;
+        }
+      } catch (error) {
+        if (isMounted()) {
+          applyPendingStatusDate();
+          toast.error(errorMessage(error));
+        }
+        return;
+      }
+    }
+  }
+  if (isMounted()) {
+    toast.success(`Update ${request.updateNumber} created. Review the progress and save.`);
+  }
+}
 
 /** The activities both sets keep; `null` stands for no filter. */
 function intersectActivityIds(
@@ -99,6 +167,8 @@ function ScheduleEditorWorkspace({
   initialRevision,
   statusDateChanged,
   onEditingChange,
+  startUpdate,
+  onStartUpdateHandled,
 }: {
   schedule: Schedule;
   /** The project's schedules, archived included, for Compare with (R14). */
@@ -109,7 +179,12 @@ function ScheduleEditorWorkspace({
   /** R1: the schedule row's status date differs from the stored document's. */
   statusDateChanged: StatusDateChange | null;
   onEditingChange(editing: boolean): void;
+  /** R22: the New update dialog asks to open this new update ready to progress. */
+  startUpdate: StartUpdateRequest | null;
+  /** Called once the R22 flow has started, so the route state is cleared. */
+  onStartUpdateHandled(): void;
 }): ReactElement {
+  const { openDialog } = useDialogs();
   const editor = useScheduleEditor({
     schedule,
     initialDocument,
@@ -134,6 +209,48 @@ function ScheduleEditorWorkspace({
   );
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('details');
   const [updateProgressOpen, setUpdateProgressOpen] = useState(false);
+  const { progressAsPlanned } = useScheduleEngine();
+  const mountedRef = useRef(true);
+  // The schedule whose R22 flow has started. StrictMode runs effects twice in development; the
+  // flow must still run once per navigation.
+  const startedUpdateRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // R22: start the flow, then clear the route state while the editor is still clean, so the
+  // dirty-leave guard never sees that navigation.
+  const { enterEdit, applyPendingStatusDate, dispatch } = editor;
+  useEffect(() => {
+    if (startUpdate === null || startedUpdateRef.current === schedule.id) return;
+    startedUpdateRef.current = schedule.id;
+    void openStartedUpdate({
+      request: startUpdate,
+      storedDocument: initialDocument,
+      newStatusDate:
+        statusDateChanged !== null ? statusDateChanged.to : initialDocument.settings.statusDate,
+      enterEdit,
+      applyPendingStatusDate,
+      dispatch,
+      progressAsPlanned,
+      isMounted: () => mountedRef.current,
+    });
+    onStartUpdateHandled();
+  }, [
+    applyPendingStatusDate,
+    dispatch,
+    enterEdit,
+    initialDocument,
+    onStartUpdateHandled,
+    progressAsPlanned,
+    schedule.id,
+    startUpdate,
+    statusDateChanged,
+  ]);
 
   const toggleDetails = useCallback(() => {
     setDetailsOpen((prev) => {
@@ -222,7 +339,6 @@ function ScheduleEditorWorkspace({
 
   // R12: Apply sets the new status date and the progress as one undoable edit; Auto-calculate
   // follows as for any edit.
-  const { dispatch } = editor;
   const applyProgressUpdate = useCallback(
     (statusDate: WallClock, changes: Record<string, ProgressChanges>) => {
       const res = dispatch({ type: 'applyProgressUpdate', statusDate, changes });
@@ -532,6 +648,9 @@ function ScheduleEditorWorkspace({
         onToggleDetails={toggleDetails}
         onJumpToActivity={jumpAndScrollToActivity}
         onUpdateProgress={openUpdateProgress}
+        onNewUpdate={() =>
+          openDialog('newUpdate', { projectId: schedule.projectId, scheduleId: schedule.id })
+        }
         viewSlot={
           <>
             <Select value={gridView} onValueChange={(v) => setGridView(v as GridViewId)}>
@@ -760,10 +879,14 @@ function ScheduleDocumentHost({
   schedule,
   projectSchedules,
   workspace,
+  startUpdate,
+  onStartUpdateHandled,
 }: {
   schedule: Schedule;
   projectSchedules: readonly Schedule[];
   workspace: WorkspaceSummary;
+  startUpdate: StartUpdateRequest | null;
+  onStartUpdateHandled(): void;
 }): ReactElement {
   // While the editor is in Edit mode a revision saved elsewhere does not replace it, so its unsaved
   // edits stay in memory (P4 core plan Review Focus 1).
@@ -855,6 +978,8 @@ function ScheduleDocumentHost({
       initialRevision={docState.dataRevision}
       statusDateChanged={docState.statusDateChanged}
       onEditingChange={setEditing}
+      startUpdate={startUpdate}
+      onStartUpdateHandled={onStartUpdateHandled}
     />
   );
 }
@@ -867,7 +992,15 @@ function ScheduleDocumentHost({
 export function SchedulePage(): ReactElement {
   const { workspaceId, projectId } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { openDialog } = useDialogs();
+  // R22: the New update dialog's request, which the editor runs once; then the state is cleared.
+  const startUpdate = readStartUpdate(location.state);
+  const { pathname, search } = location;
+  const clearStartUpdate = useCallback(() => {
+    void navigate(pathname + search, { replace: true, state: null });
+  }, [navigate, pathname, search]);
   const workspaces = useWorkspaces();
   const projectQuery = useProject(workspaceId, projectId);
   const project = projectQuery.data;
@@ -972,6 +1105,8 @@ export function SchedulePage(): ReactElement {
       schedule={schedule}
       projectSchedules={allSchedules}
       workspace={workspace}
+      startUpdate={startUpdate}
+      onStartUpdateHandled={clearStartUpdate}
     />
   );
 }

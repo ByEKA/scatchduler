@@ -77,6 +77,13 @@ export interface ScheduleEditorState {
    * `pendingStatusDate` as the first edit, without calculating (R2, D14).
    */
   enterEdit(options?: { applyPendingStatusDate?: boolean }): Promise<boolean>;
+  /**
+   * Applies `pendingStatusDate` the R2 way: one undoable `updateScheduleSettings` edit that never
+   * calculates, and the moved-date banner (`movedStatusDate`). Only in Edit mode, and only while the
+   * document doesn't hold that date; `true` when it applied it. `enterEdit` uses it; the New update
+   * flow (R22) calls it when progressing as planned fails, so a Save still keeps the row's date.
+   */
+  applyPendingStatusDate(): boolean;
   exitEdit(): Promise<void>; // only when clean
   save(): Promise<boolean>;
   discard(): Promise<void>;
@@ -389,6 +396,26 @@ export function useScheduleEditor({
     void refreshRollups(step.document, summaryRef.current);
   }, [refreshRollups]);
 
+  // R2 (D14): the row's status date is an edit of its own, one undo step that leaves the dates as
+  // last calculated, so "as planned" progress still works from them.
+  const applyPendingStatusDate = useCallback((): boolean => {
+    const pending = pendingStatusDateRef.current;
+    if (
+      modeRef.current !== 'edit' ||
+      pending === undefined ||
+      pending === docRef.current.settings.statusDate
+    ) {
+      return false;
+    }
+    const applied = dispatch(
+      { type: 'updateScheduleSettings', changes: { statusDate: pending } },
+      { calculate: false },
+    );
+    if (!applied.ok) return false;
+    setMovedStatusDate(pending);
+    return true;
+  }, [dispatch]);
+
   const enterEdit = useCallback(
     async (options?: { applyPendingStatusDate?: boolean }): Promise<boolean> => {
       if (modeRef.current === 'edit') return true;
@@ -401,20 +428,8 @@ export function useScheduleEditor({
         setMode('edit');
         setLastAnnouncement('Entered edit mode');
         onEditingChange?.(true);
-        // R2 (D14): the row's status date is the first edit, one undo step that leaves the dates
-        // as last calculated, so "as planned" progress still works from them.
-        const pending = pendingStatusDateRef.current;
-        if (
-          options?.applyPendingStatusDate !== false &&
-          pending !== undefined &&
-          pending !== docRef.current.settings.statusDate
-        ) {
-          const applied = dispatch(
-            { type: 'updateScheduleSettings', changes: { statusDate: pending } },
-            { calculate: false },
-          );
-          if (applied.ok) setMovedStatusDate(pending);
-        }
+        // The row's status date is the first edit (R2).
+        if (options?.applyPendingStatusDate !== false) applyPendingStatusDate();
         return true;
       } catch (error) {
         toast.error(errorMessage(error));
@@ -423,7 +438,7 @@ export function useScheduleEditor({
         enteringRef.current = false;
       }
     },
-    [dispatch, lockAcquire, onEditingChange],
+    [applyPendingStatusDate, lockAcquire, onEditingChange],
   );
 
   const exitEdit = useCallback(async (): Promise<void> => {
@@ -684,6 +699,7 @@ export function useScheduleEditor({
     redo,
     calculate,
     enterEdit,
+    applyPendingStatusDate,
     exitEdit,
     save,
     discard,

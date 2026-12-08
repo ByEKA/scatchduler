@@ -358,3 +358,46 @@ test('creates a folder, duplicates a materialized schedule into it, verifies cop
   await expect(personalSection).toContainText('Update 2 (copy)');
   await expect(personalSection).toContainText(folderName);
 });
+
+test('an editor starts a new update through the RPC and reopens it with the new status date (S6)', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  // Today is after the status date of the seeded Look-ahead W42 (three days before the seed ran).
+  const today = new Date();
+  const yyyy = String(today.getFullYear());
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const statusDate = `${yyyy}-${mm}-${dd}`;
+  const shownDate = `${dd}.${mm}.${yyyy}`;
+
+  await signIn(page, 'mert.demir@example.com');
+  await openSiteOpsTunnelProject(page);
+  await page.getByRole('button', { name: 'Actions for Look-ahead W42', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New update' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New update' });
+  const nameInput = dialog.getByLabel('Name', { exact: true });
+  await expect(nameInput).toHaveValue(/^Update \d+$/);
+  const name = await nameInput.inputValue();
+  await dialog.getByLabel('Status date', { exact: true }).fill(statusDate);
+  // The current schedule stays Look-ahead W42, which the edit-lock test opens.
+  await dialog.getByRole('checkbox', { name: 'Make it the current schedule' }).click();
+  await dialog.getByRole('button', { name: 'Create update' }).click();
+
+  // R22: the new update opens in Edit mode, with the new status date as its first edit.
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+  await expect(
+    page.getByText(`The status date moved to ${shownDate}. Update progress, or calculate.`),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Done editing' })).toBeVisible();
+  // Release the edit lock, so the edit-lock test sees only its own lock on later runs.
+  await page.getByRole('button', { name: 'Done editing' }).click();
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Schedule status' })).toContainText(
+    `Status date ${shownDate}`,
+  );
+});

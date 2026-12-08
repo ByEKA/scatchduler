@@ -1,11 +1,92 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ScheduleDocument } from '@/data/schedule-types';
+import type { ProgressAsPlannedResult, ScheduleDocument } from '@/data/schedule-types';
+import { solve } from '@/engine';
+import * as engineClient from '@/engine/client';
+import type { EngineClient } from '@/engine/client';
 import { saveFile } from '@/lib/download';
-import { createTestDataLayer, makeSampleScheduleDocument } from '@/test/fakes';
+import { createTestDataLayer, makeSampleScheduleDocument, type TestDataLayer } from '@/test/fakes';
 import { renderApp } from '@/test/render';
 
 vi.mock('@/lib/download', () => ({ saveFile: vi.fn() }));
+
+/**
+ * Starts Update 3 from seed 003's UP-02 as the New update dialog does (R21). UP-02 is first
+ * calculated and saved with the status date Mon 05.10.2026, so "as planned" progress has calculated
+ * dates to work from. The new update's row holds Thu 08.10.2026; its stored document still holds
+ * the source's dates and status date.
+ */
+async function startUpdate3(dataLayer: TestDataLayer) {
+  const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+  const up02 = dataLayer.store
+    .read()
+    .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+  const stored = await dataLayer.repository.getScheduleDocument(up02.id);
+  const atSourceDate: ScheduleDocument = {
+    ...stored.document!,
+    settings: { ...stored.document!.settings, statusDate: '2026-10-05T08:00' },
+  };
+  const solved = solve(atSourceDate, { calculatedAt: '2026-10-05T08:00:00.000Z' });
+  if (!solved.ok) throw new Error(solved.error.message);
+  await dataLayer.repository.acquireScheduleLock(up02.id);
+  await dataLayer.repository.saveScheduleDocument({
+    scheduleId: up02.id,
+    expectedRevision: stored.dataRevision,
+    document: { ...atSourceDate, computed: solved.summary },
+  });
+  await dataLayer.repository.releaseScheduleLock(up02.id);
+  const update3 = await dataLayer.repository.startScheduleUpdate({
+    scheduleId: up02.id,
+    name: 'Update 3',
+    code: 'UP-03',
+    statusDate: '2026-10-08',
+    updateNumber: 3,
+    makeCurrent: true,
+  });
+  return { harbor, update3 };
+}
+
+/**
+ * Engine clients that run in the test's thread. Each run of `progressAsPlanned` is recorded with
+ * its status date; `progressAsPlanned` replaces the engine's own when given.
+ */
+function spyOnProgressAsPlanned(progressAsPlanned?: () => Promise<ProgressAsPlannedResult>) {
+  const createClient = engineClient.createEngineClient;
+  const runs = vi.fn<(statusDate: string) => void>();
+  vi.spyOn(engineClient, 'createEngineClient').mockImplementation(() => {
+    const client = createClient({ createWorker: () => null });
+    const progress: EngineClient['progressAsPlanned'] = (document, activityIds, statusDate) => {
+      runs(statusDate);
+      return progressAsPlanned?.() ?? client.progressAsPlanned(document, activityIds, statusDate);
+    };
+    return { ...client, progressAsPlanned: progress };
+  });
+  return runs;
+}
+
+/** The Status cell of activity `code` in the activity grid (Progress view). */
+function statusOf(grid: HTMLElement, code: string): string | null {
+  const headers = within(grid)
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent);
+  const row = within(grid)
+    .getAllByRole('row')
+    .find((r) => within(r).queryByText(code) !== null)!;
+  return within(row).getAllByRole('gridcell')[headers.indexOf('Status')]!.textContent;
+}
+
+/** The schedule route of a new update, with the New update dialog's request (R22). */
+function startUpdateRoute(
+  harbor: { id: string; workspaceId: string },
+  scheduleId: string,
+  progressAsPlanned: boolean,
+) {
+  return {
+    pathname: `/w/${harbor.workspaceId}/p/${harbor.id}/schedule`,
+    search: `?scheduleId=${scheduleId}`,
+    state: { startUpdate: { progressAsPlanned, updateNumber: 3 } },
+  };
+}
 
 describe('SchedulePage', () => {
   it('shows Not found for an unknown scheduleId', async () => {
@@ -267,6 +348,90 @@ describe('SchedulePage', () => {
       'Recalculate needed',
     );
   });
+
+  it('opens a new update progressed as planned from its stored dates, as one edit, once under StrictMode (R22, D14)', async () => {
+    const progressRuns = spyOnProgressAsPlanned();
+    const dataLayer = createTestDataLayer();
+    const { harbor, update3 } = await startUpdate3(dataLayer);
+    localStorage.setItem(`ui.gridView.${update3.id}`, 'progress');
+    const acquireLock = vi.spyOn(dataLayer.repository, 'acquireScheduleLock');
+    const { user, router } = renderApp(startUpdateRoute(harbor, update3.id, true), {
+      dataLayer,
+      reactStrictMode: true,
+    });
+
+    expect(
+      await screen.findByText('Update 3 created. Review the progress and save.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.queryByText(/The status date moved to/)).toBeNull();
+    const statusBar = screen.getByRole('region', { name: 'Schedule status' });
+    expect(statusBar).toHaveTextContent('Status date 08.10.2026');
+    // Progressed against the dates calculated with 05.10.2026, before any calculation.
+    const grid = screen.getByRole('treegrid', { name: 'Schedule activities' });
+    expect(statusOf(grid, 'A1010')).toBe('Completed');
+    expect(statusOf(grid, 'A1020')).toBe('In progress');
+    expect(statusOf(grid, 'A1030')).toBe('Completed');
+    expect(statusOf(grid, 'A1040')).toBe('Not started');
+    // StrictMode runs effects twice; the flow still runs once, and the route state is cleared.
+    expect(acquireLock).toHaveBeenCalledTimes(1);
+    expect(progressRuns).toHaveBeenCalledTimes(1);
+    expect(progressRuns).toHaveBeenCalledWith('2026-10-08T08:00');
+    expect(router.state.location.state).toBeNull();
+
+    // One Undo takes back the status date and the progress together.
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(statusBar).toHaveTextContent('Status date 05.10.2026');
+    expect(statusOf(grid, 'A1010')).toBe('In progress');
+    expect(statusOf(grid, 'A1020')).toBe('Not started');
+    expect(statusOf(grid, 'A1030')).toBe('Not started');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  });
+
+  it.each([
+    [
+      'progress as planned fails',
+      () => Promise.reject(new Error('The engine stopped.')),
+      'Something went wrong. Please try again.',
+    ],
+    [
+      'the editor refuses the progress',
+      () =>
+        Promise.resolve<ProgressAsPlannedResult>({
+          changes: {
+            'act:missing': {
+              status: 'completed',
+              actualStart: '2026-10-05T08:00',
+              actualFinish: '2026-10-05T17:00',
+              remainingDuration: 0,
+              percent: { duration: 100, physical: 100, type: 'duration' },
+            },
+          },
+          counts: { completed: 1, inProgress: 0, unchanged: 0 },
+        }),
+      'Activity not found.',
+    ],
+  ])(
+    'applies the new status date as R2 does when %s, so a Save keeps it (R22)',
+    async (_case, progressAsPlanned, error) => {
+      spyOnProgressAsPlanned(progressAsPlanned);
+      const dataLayer = createTestDataLayer();
+      const { harbor, update3 } = await startUpdate3(dataLayer);
+      renderApp(startUpdateRoute(harbor, update3.id, true), { dataLayer });
+
+      expect(await screen.findByText(error)).toBeInTheDocument();
+      const bannerText = await screen.findByText(
+        'The status date moved to 08.10.2026. Update progress, or calculate.',
+      );
+      const banner = bannerText.closest<HTMLElement>('[role="status"]')!;
+      expect(within(banner).getByRole('button', { name: 'Update progress…' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+      expect(screen.getByRole('region', { name: 'Schedule status' })).toHaveTextContent(
+        'Status date 08.10.2026 · Recalculate needed',
+      );
+      expect(screen.queryByText('Update 3 created. Review the progress and save.')).toBeNull();
+    },
+  );
 
   it('switches the grid view from the toolbar and keeps it per schedule (R24)', async () => {
     const dataLayer = createTestDataLayer();

@@ -859,6 +859,51 @@ describe('useScheduleEditor', () => {
     expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
   });
 
+  it('applies a pending status date it was told to leave alone later, the R2 way, once (R22 fallback)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const engine = engineClient.createEngineClient({ createWorker: () => null });
+    const solveSpy = vi.spyOn(engine, 'solve');
+    vi.spyOn(engineClient, 'createEngineClient').mockReturnValue(engine);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(true),
+          initialRevision: schedule.dataRevision,
+          pendingStatusDate: '2026-02-02T08:00',
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    // Only Edit mode takes edits.
+    act(() => {
+      expect(result.current.applyPendingStatusDate()).toBe(false);
+    });
+    expect(result.current.dirty).toBe(false);
+
+    await act(async () => {
+      expect(await result.current.enterEdit({ applyPendingStatusDate: false })).toBe(true);
+    });
+    act(() => {
+      expect(result.current.applyPendingStatusDate()).toBe(true);
+    });
+    expect(result.current.document.settings.statusDate).toBe('2026-02-02T08:00');
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.stale).toBe(true);
+    expect(result.current.movedStatusDate).toBe('2026-02-02T08:00');
+    expect(solveSpy).not.toHaveBeenCalled();
+
+    // The document holds the date now: nothing more to apply.
+    act(() => {
+      expect(result.current.applyPendingStatusDate()).toBe(false);
+    });
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.document.settings.statusDate).toBe('2026-01-05T08:00');
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it('records no undo step for a progress command that changes nothing', async () => {
     const dataLayer = createTestDataLayer();
     const schedule = await upTwo(dataLayer);

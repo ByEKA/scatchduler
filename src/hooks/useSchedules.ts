@@ -9,6 +9,7 @@ import type {
   CopyScheduleInput,
   ImportScheduleInput,
   NewScheduleInput,
+  StartScheduleUpdateInput,
   UpdateScheduleDetailsInput,
 } from '@/data/repository';
 import type { ID, Schedule } from '@/data/types';
@@ -54,6 +55,23 @@ export function useCopySchedule(): UseMutationResult<Schedule, Error, CopySchedu
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CopyScheduleInput) => repository.copySchedule(input),
+    onSettled: () => refreshAfterScheduleWrite(queryClient),
+  });
+}
+
+/**
+ * Starts the next update of a schedule in one write (Release 1 R21): the copy, its status date,
+ * update number and, when asked, the current flag.
+ */
+export function useStartScheduleUpdate(): UseMutationResult<
+  Schedule,
+  Error,
+  StartScheduleUpdateInput
+> {
+  const repository = useRepository();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: StartScheduleUpdateInput) => repository.startScheduleUpdate(input),
     onSettled: () => refreshAfterScheduleWrite(queryClient),
   });
 }

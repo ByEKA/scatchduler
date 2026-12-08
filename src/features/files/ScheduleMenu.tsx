@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   Check,
   Copy,
+  CopyPlus,
   Download,
   FileText,
   FolderInput,
@@ -51,7 +52,8 @@ const TRIGGER_CLASSES = cn(
 );
 
 /**
- * Row actions for a schedule on the Project files page (spec §6.3, P4 §7.1, P4 later §7.2.4).
+ * Row actions for a schedule on the Project files page (spec §6.3, P4 §7.1, P4 later §7.2.4,
+ * Release 1 R19).
  * Leaves out actions the caller's role or the schedule's current/archived state forbid.
  */
 export function ScheduleMenu({
@@ -85,6 +87,8 @@ export function ScheduleMenu({
   const owner = isOwner(workspace);
   const isArchived = schedule.archivedAt !== null;
   const canMakeCurrent = editable && !schedule.isCurrent && !isArchived;
+  // Release 1 R19: the next update starts from a schedule that isn't archived.
+  const canStartUpdate = editable && !isArchived;
   const canMoveFolder = editable && (folders.length > 0 || schedule.folderId !== null);
   const canArchive = editable && !schedule.isCurrent && !isArchived;
   const canRestore = editable && isArchived;
@@ -217,6 +221,21 @@ export function ScheduleMenu({
                   Duplicate…
                 </DropdownMenuItem>
               </>
+            )}
+            {canStartUpdate && (
+              <DropdownMenuItem
+                className={ITEM_CLASSES}
+                onSelect={() => {
+                  chosenAction.current = () =>
+                    openDialog('newUpdate', {
+                      projectId: project.id,
+                      scheduleId: schedule.id,
+                    });
+                }}
+              >
+                <CopyPlus aria-hidden="true" />
+                New update
+              </DropdownMenuItem>
             )}
             {canMoveFolder && (
               <DropdownMenuSub>

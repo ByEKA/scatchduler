@@ -131,18 +131,19 @@ export function renderWithProviders(
 }
 
 /**
- * The whole app at `route`: the real route table in a memory router, under the providers of
- * `App` (spec §4.3) with a test QueryClient.
+ * The whole app at `route` (a URL, or a location with `state`): the real route table in a memory
+ * router, under the providers of `App` (spec §4.3) with a test QueryClient. `reactStrictMode`
+ * renders it under `StrictMode`, as `main.tsx` does.
  */
 export function renderApp(
-  route: string,
-  options: { dataLayer?: TestDataLayer } = {},
+  route: string | Partial<Location>,
+  options: { dataLayer?: TestDataLayer; reactStrictMode?: boolean } = {},
 ): RenderResult & {
   user: UserEvent;
   dataLayer: TestDataLayer;
   router: ReturnType<typeof createMemoryRouter>;
 } {
-  const { dataLayer = createTestDataLayer() } = options;
+  const { dataLayer = createTestDataLayer(), reactStrictMode = false } = options;
   const queryClient = createQueryClient({ test: true });
   const router = createMemoryRouter(appRoutes, { initialEntries: [route] });
   const user = userEvent.setup({ applyAccept: false });
@@ -159,6 +160,7 @@ export function renderApp(
         </QueryClientProvider>
       </DataLayerProvider>
     </ThemeProvider>,
+    { reactStrictMode },
   );
   return { ...result, user, dataLayer, router };
 }

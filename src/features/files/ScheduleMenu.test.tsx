@@ -39,7 +39,7 @@ const items = () => screen.getAllByRole('menuitem').map((item) => item.textConte
 describe('ScheduleMenu', () => {
   it('offers what the role and the schedule state allow', async () => {
     const current = await renderMenu('004', 'RP-01');
-    expect(items()).toEqual(['Open', 'Edit details', 'Duplicate…']);
+    expect(items()).toEqual(['Open', 'Edit details', 'Duplicate…', 'New update']);
     current.unmount();
     const baseline = await renderMenu('004', 'BL-01');
     expect(items()).toEqual([
@@ -47,6 +47,7 @@ describe('ScheduleMenu', () => {
       'Make current',
       'Edit details',
       'Duplicate…',
+      'New update',
       'Archive',
       'Delete',
     ]);
@@ -121,7 +122,7 @@ describe('ScheduleMenu', () => {
 
   it('allows owners to delete the current schedule when it is the only one', async () => {
     await renderMenu('001', 'MS-01');
-    expect(items()).toEqual(['Open', 'Edit details', 'Duplicate…', 'Delete']);
+    expect(items()).toEqual(['Open', 'Edit details', 'Duplicate…', 'New update', 'Delete']);
   });
 
   it('keeps a failed delete in the dialog and returns focus to the trigger on cancel', async () => {

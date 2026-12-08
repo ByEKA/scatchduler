@@ -108,6 +108,7 @@ function makeEditor(overrides: Partial<ScheduleEditorController> = {}): Schedule
       },
     })),
     enterEdit: vi.fn(async () => true),
+    applyPendingStatusDate: vi.fn(() => false),
     exitEdit: vi.fn(async () => undefined),
     save: vi.fn(async () => true),
     discard: vi.fn(async () => undefined),
@@ -129,6 +130,7 @@ function renderToolbar(props: {
   schedule?: Schedule;
   workspace?: WorkspaceSummary;
   editor?: ScheduleEditorController;
+  onNewUpdate?: () => void;
 }) {
   return render(
     <TooltipProvider delayDuration={0}>
@@ -141,6 +143,7 @@ function renderToolbar(props: {
         onZoomToFit={vi.fn()}
         detailsOpen={false}
         onToggleDetails={vi.fn()}
+        onNewUpdate={props.onNewUpdate}
       />
     </TooltipProvider>,
   );
@@ -281,6 +284,28 @@ describe('ScheduleToolbar', () => {
       type: 'deleteActivities',
       activityIds: ['a', 'b'],
     });
+  });
+
+  it.each(['owner', 'editor'] as const)(
+    'offers New update to an %s in View mode on a schedule that is not archived (R19)',
+    async (role) => {
+      const user = userEvent.setup();
+      const onNewUpdate = vi.fn();
+      renderToolbar({ workspace: makeWorkspace(role), onNewUpdate });
+
+      await user.click(screen.getByRole('button', { name: 'New update' }));
+      expect(onNewUpdate).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ['in Edit mode', { editor: makeEditor({ mode: 'edit' }) }],
+    ['to viewers', { workspace: makeWorkspace('viewer') }],
+    ['on archived schedules', { schedule: makeSchedule({ archivedAt: '2026-01-10T00:00:00Z' }) }],
+  ])('offers no New update %s (R19)', (_case, props) => {
+    renderToolbar({ ...props, onNewUpdate: vi.fn() });
+    expect(screen.getByRole('toolbar', { name: 'Schedule toolbar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New update' })).not.toBeInTheDocument();
   });
 
   it('disables Discard and Done editing while a save runs', () => {
