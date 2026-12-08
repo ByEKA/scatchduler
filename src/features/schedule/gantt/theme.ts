@@ -20,6 +20,9 @@ export interface GanttTheme {
   baseline: string;
 }
 
+/** The light palette with literal hex values, for the PDF report (Release 1 spec R31). */
+export { LIGHT_GANTT_THEME } from './light-theme';
+
 const TOKEN_NAMES: Record<keyof GanttTheme, string> = {
   card: '--card',
   foreground: '--foreground',

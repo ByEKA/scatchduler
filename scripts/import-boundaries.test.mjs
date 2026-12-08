@@ -67,6 +67,49 @@ describe('import boundaries (S7)', () => {
       "import { createEngineClient } from '@/engine/client';",
       0,
     ],
+    // Release 1 spec §5.4 and R33: jspdf only in the two PDF modules, and the PDF modules (with
+    // jspdf and the font) only through the import() in export-pdf.ts. Type imports are erased.
+    ['src/features/a.tsx', "import { jsPDF } from 'jspdf';", 1],
+    ['src/features/a.tsx', "import type { jsPDF } from 'jspdf';", 0],
+    ['src/features/report/pdf-draw2d.ts', "import { jsPDF } from 'jspdf';", 0],
+    ['src/features/report/render-report.ts', "import { jsPDF } from 'jspdf';", 0],
+    ['src/features/report/pdf-fonts.ts', "import { jsPDF } from 'jspdf';", 1],
+    ['src/features/schedule/gantt/renderer.ts', "import { jsPDF } from 'jspdf';", 1],
+    ['src/hooks/a.ts', "import { jsPDF } from 'jspdf';", 1],
+    ['src/engine/a.ts', "import { jsPDF } from 'jspdf';", 1],
+    ['src/features/report/a.test.ts', "import { jsPDF } from 'jspdf';", 0],
+    ['src/features/schedule/a.tsx', "import { PdfDraw2D } from '@/features/report/pdf-draw2d';", 1],
+    [
+      'src/features/schedule/a.tsx',
+      "import type { PdfFrame } from '@/features/report/pdf-draw2d';",
+      0,
+    ],
+    ['src/components/a.tsx', "import { registerPdfFonts } from '../features/report/pdf-fonts';", 1],
+    ['src/hooks/a.ts', "import { renderReport } from '@/features/report/render-report';", 1],
+    ['src/data/a.ts', "import { registerPdfFonts } from '@/features/report/pdf-fonts';", 1],
+    [
+      'src/features/schedule/gantt/renderer.ts',
+      "import { PdfDraw2D } from '../../report/pdf-draw2d';",
+      1,
+    ],
+    ['src/features/report/report-model.ts', "import { PDF_FONT_FAMILY } from './pdf-fonts';", 1],
+    ['src/features/report/export-pdf.ts', "import { renderReport } from './render-report';", 1],
+    [
+      'src/features/report/export-pdf.ts',
+      "import type { ReportContext } from './render-report';",
+      0,
+    ],
+    [
+      'src/features/report/export-pdf.ts',
+      "export const load = () => import('./render-report');",
+      0,
+    ],
+    ['src/features/report/pdf-draw2d.ts', "import { PDF_FONT_FAMILY } from './pdf-fonts';", 0],
+    ['src/features/report/pdf-draw2d.ts', "import { renderReport } from './render-report';", 1],
+    ['src/features/report/render-report.ts', "import { PdfDraw2D } from './pdf-draw2d';", 0],
+    ['src/features/report/render-report.ts', "import { registerPdfFonts } from './pdf-fonts';", 0],
+    ['src/features/report/render-report.ts', "import { seed } from '@/data/mock/seed';", 1],
+    ['src/features/report/a.test.ts', "import { renderReport } from './render-report';", 0],
   ])('%s: %s gives %i restricted-import errors', async (filePath, code, errors) => {
     expect(await restrictedImports(filePath, code)).toBe(errors);
   });

@@ -2,16 +2,36 @@
 // name, version, licence and its licence and NOTICE files, from the tree that
 // `npm ls --omit=dev --all --json --long` prints. The Vite build runs it after every build
 // (vite.config.ts, `thirdPartyLicenses`), so dist/, dist-e2e/ and dist-supabase/ each ship the file,
-// served at /third-party-licenses.txt. `licenseOf`, `collectPackages` and `formatLicenses` are
-// exported for scripts/third-party-licenses.test.mjs.
+// served at /third-party-licenses.txt. Files vendored outside npm that ship in the build follow the
+// packages (`VENDORED_ASSETS`). `licenseOf`, `collectPackages`, `formatLicenses`, `vendoredAssets`
+// and `readLicenseFilesFrom` are exported for scripts/third-party-licenses.test.mjs.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainModule } from './is-main-module.mjs';
 
-const LICENSE_FILE = /^(licen[cs]e|notice|copying|third[-_]?party)/i;
+const LICENSE_FILE = /^(licen[cs]e|notice|copying|third[-_]?party|ofl)/i;
 const RULE = '='.repeat(64);
+
+/**
+ * Files vendored outside npm that ship in the build, by folder (relative to the project root):
+ * the PDF report's Inter subsets (Release 1 R32) ship in its lazy chunk and in every exported PDF,
+ * so their OFL goes with the app (OFL 1.1 §2).
+ */
+export const VENDORED_ASSETS = [
+  { name: 'Inter', version: '4.1 (subset, vendor/fonts)', license: 'OFL-1.1', dir: 'vendor/fonts' },
+];
+
+/** `VENDORED_ASSETS` as `formatLicenses` entries, with their folders under `projectRoot`. */
+export function vendoredAssets(projectRoot) {
+  return VENDORED_ASSETS.map(({ name, version, license, dir }) => ({
+    name,
+    version,
+    license,
+    path: join(projectRoot, dir),
+  }));
+}
 
 /** The licence of a package.json (or an `npm ls --long` node), in its old or new form. */
 export function licenseOf(pkg) {
@@ -72,7 +92,8 @@ export function formatLicenses(packages, readLicenseFiles) {
   return `${lines.join('\n')}\n`;
 }
 
-function readLicenseFilesFrom(directory) {
+/** The licence files in `directory` as `[fileName, text]` pairs, by name. */
+export function readLicenseFilesFrom(directory) {
   let entries;
   try {
     entries = readdirSync(directory, { withFileTypes: true });
@@ -109,7 +130,10 @@ if (isMainModule(import.meta.url)) {
   const projectRoot = fileURLToPath(new URL('..', import.meta.url));
   const outDir =
     process.argv[2] === undefined ? join(projectRoot, 'dist') : resolve(process.argv[2]);
-  const packages = collectPackages(readProductionTree(projectRoot));
+  const packages = [
+    ...collectPackages(readProductionTree(projectRoot)),
+    ...vendoredAssets(projectRoot),
+  ];
   const outFile = join(outDir, 'third-party-licenses.txt');
   mkdirSync(outDir, { recursive: true });
   writeFileSync(outFile, formatLicenses(packages, readLicenseFilesFrom));

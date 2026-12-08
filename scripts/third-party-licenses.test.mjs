@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { collectPackages, formatLicenses, licenseOf } from './third-party-licenses.mjs';
+import {
+  collectPackages,
+  formatLicenses,
+  licenseOf,
+  readLicenseFilesFrom,
+  vendoredAssets,
+} from './third-party-licenses.mjs';
 
 const tree = {
   name: 'scheduler-app',
@@ -74,5 +80,17 @@ describe('third-party-licenses', () => {
     expect(text).toContain('scheduler 0.27.0\nLicense: MIT\n');
     expect(text).toContain('react 19.3.1\nLicense: MIT\n\n--- LICENSE ---\nMIT text');
     expect(text.indexOf('react 19.3.1')).toBeLessThan(text.indexOf('xlsx 0.20.3'));
+  });
+
+  it('adds the vendored Inter font with its OFL licence (Release 1 R32)', () => {
+    const text = formatLicenses(vendoredAssets(process.cwd()), readLicenseFilesFrom);
+    expect(text).toContain(
+      'Inter 4.1 (subset, vendor/fonts)\nLicense: OFL-1.1\n\n--- OFL.txt ---\n' +
+        'Copyright (c) 2016 The Inter Project Authors',
+    );
+    expect(text).toContain(
+      'This Font Software is licensed under the SIL Open Font License, Version 1.1.',
+    );
+    expect(text).not.toContain('--- README.md ---');
   });
 });
