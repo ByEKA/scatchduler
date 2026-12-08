@@ -1940,8 +1940,8 @@ test('runs one full update cycle and exports the report (S5)', async ({ page }) 
   await page.getByRole('button', { name: 'Done editing' }).click();
   await page.getByRole('button', { name: 'New update' }).click();
   const dialog = page.getByRole('dialog', { name: 'New update' });
-  await dialog.getByLabel('Status date').fill('2026-11-25');
-  await dialog.getByLabel('Progress activities as planned up to the new status date').check();
+  await dialog.getByLabel('Status date', { exact: true }).fill('2026-11-25');
+  await dialog.getByRole('checkbox', { name: 'Progress activities as planned up to the new status date' }).check();
   await dialog.getByRole('button', { name: 'Create update' }).click();
   await expect(page.getByText('Update 3 created. Review the progress and save.')).toBeVisible();
   await page.getByRole('combobox', { name: 'Grid view' }).click();
