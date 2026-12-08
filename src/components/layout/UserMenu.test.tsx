@@ -22,6 +22,17 @@ it('shows the account, toggles the theme and signs out', async () => {
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/sign-in'));
 });
 
+it('lists the privacy notice after Documentation (R34)', async () => {
+  const { user } = renderWithProviders(<UserMenu />, { route: '/home' });
+  await user.click(await screen.findByRole('button', { name: 'Account menu for Deniz Kaya' }));
+  const items = screen.getAllByRole('menuitem');
+  const documentation = items.findIndex((item) => item.textContent === 'Documentation');
+  expect(documentation).toBeGreaterThanOrEqual(0);
+  const next = items[documentation + 1];
+  expect(next).toHaveAccessibleName('Privacy notice');
+  expect(next).toHaveAttribute('href', '/privacy');
+});
+
 it('shows a nameless account trigger when the user fails to load', async () => {
   const dataLayer = createTestDataLayer({
     overrides: { getCurrentUser: () => Promise.reject(new Error('Network error')) },

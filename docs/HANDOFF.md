@@ -4,6 +4,7 @@ Written 2026-10-18 and updated on 2026-11-05 on the second computer. Phase 1 is 
 
 ## Where things stand
 
+- **2026-12-08:** Release 1, the update cycle and PDF progress report, is complete on `main` (spec `docs/superpowers/specs/2026-12-03-update-cycle-report-design.md`, plan `docs/superpowers/plans/2026-12-03-update-cycle-report.md`). All 19 tasks are done, one commit each: Tasks 1–6 `8dc11c2`, `757a52f`, `b57a1d5`, `4f72f9e`, `8408109`, `20e8dc1`; Tasks 7–12 `9cbeee7`, `a00e1fe`, `4bb7c98`, `b4112f1`, `6248a13`, `32bc859`; Tasks 13–18 `31e8838`, `b15d34a`, `82e1d9e`, `3eace74`, `6a33686`, `e3c8f8a`; Task 19 is `feat: privacy notice, production checks and the update-cycle guide`. Around them: the plan fixes `be10053`, `4c5bef2` and `723f746`, the verification-notes commits `bba04d0` and `cf2e7ef`, and the dependency bump `b12ce4b` (react-router, fast-xml-parser). Results (S1–S9), the owner's checks V1–V4, the privacy notice's [VERIFY] list and the decisions D5–D18 to check: `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md`. Open follow-ups: "Follow-ups from Release 1" below. Next: "Owner tasks". The bullets below are the earlier history.
 - **2026-12-02:** Phase 3 core, Phase 4 core, Phase 4 later and Phase 3 deferred are merged on `main`. The review of PRs #1–#6 (2026-11-24) confirmed 16 bugs; all are fixed by `docs/superpowers/plans/2026-11-26-p4-review-fixes.md` (F1–F10, last commit `47c73e3`), with the owner's decisions P4 core D11–D17, P4 later D5 and P3 core D70. Results: P4 core verification notes, "Review fixes". Open follow-ups are below. Next: a pilot-readiness plan (export, PDF print, calendar editor, filters, production rollout) and the Phase 5 spec (including the owner's S-curve / float-distribution idea of 2026-12-01). The paragraphs below are the earlier history.
 - Branch: `main` everywhere. On 2026-11-05 the owner made `main` GitHub's default branch and deleted `master` (P2 spec D20). On another computer whose clone still has `master`: `git branch -m master main`, `git fetch origin --prune`, `git branch -u origin/main main`, `git remote set-head origin -a`.
 - The branch holds Phase 1: 20 plan tasks, one commit each, plus fix and docs commits. `v0.1.0` is the commit `docs: record the phase 1 browser checks`.
@@ -231,11 +232,37 @@ Minor findings of the task reviews that the plan left open. None loses saved dat
 | F9 | Cleared date on a file-dated row | After a failed import re-check, a row whose file has a date but whose field the user cleared (so the project date applies) gets the project date back as an edited value: the checks match, but the schedule would store that date instead of null. |
 | Oracle | Low P6 match on some sample files | 12 of 73 sample XER files match P6's early start on fewer than half of their activities; diagnose with anonymous per-cause counts. |
 
+## Follow-ups from Release 1 (2026-12-03 plan)
+
+Minor findings of the Release 1 task reviews that the plan left open (controller notes in the verification notes). None loses saved data.
+
+| From | Item | What to do |
+|---|---|---|
+| Task 4 | 24:00 actual finishes show the next day | An actual finish at the end of a day that works until 24:00 is shown on the following date. Show it on the day it ends. |
+| Task 5 | Undo of an Apply hides the moved-date banner | After Update progress is applied from the R2 banner, undoing it doesn't bring the banner ("The status date moved to {to}. Update progress, or calculate.") back. Show it again whenever the editor returns to the moved status date. |
+| Task 9 | The Gantt highlights only the anchor row | With several activities selected, the grid highlights them all but the Gantt only the anchor row. Highlight every selected row in the Gantt. |
+| Task 9 | Hidden selected activities can be deleted | Activities that stay selected after their WBS is collapsed are deleted with the visible ones (the spec is silent). Owner's call: drop hidden rows from the selection, or keep this and say so. |
+| Task 10 | Focus after Apply from the R2 banner | The banner that opened Update progress unmounts on Apply, so focus falls to `<body>`. Return focus to the grid. |
+| Task 10 | Window shortcuts while a dialog is open | F5 (Calculate) and Ctrl+Z (Undo) still act while a dialog is open. Ignore the window shortcuts while a modal dialog is open. |
+| Task 10 | One engine worker per Update progress dialog | Each opening of the dialog starts its own engine worker. Share the page's engine worker. |
+| Task 12 | Compared bars: links, ports and LOE | While comparing, the bars move to the top of the row (R26), but links and ports stay at the row centre; LOE bars, 6 px otherwise, take the compared bars' 12 px. Attach links and ports to the compared bar; the LOE height is the owner's call. |
+| Task 15 | Editable while the as-planned progress runs | In the New update flow with "Progress activities as planned…" checked, the editor accepts edits while the worker computes; such an edit can be overwritten by the progress edit. Block edits until the progress is applied. |
+| Task 15 | S6 adds an "Update N" each run | Each `npm run test:e2e:supabase` run adds one update to the shared local database; `npm run db:reset` clears them. Let S6 clean up after itself. |
+| Task 16 | Dev-only npm audit advisories | The full `npm audit` reports cross-spawn 7.0.0–7.1.0 (critical), undici 8.0.0–8.12.1 (high) and minimatch 7.0.0–11.0.7 (moderate) in development tools only; the production audit is clean. Run `npm audit fix` with the full checks before the pilot. |
+| Task 17 | No non-working-day bands or links in the PDF | The report's Gantt draws bars, progress, critical, baseline and WBS bars and the status-date line, but not the non-working-day bands or the relationship lines. Add them if the owner wants them. |
+| Task 17 | A4 Progress view leaves a narrow Gantt | On A4 the Progress view's columns leave about 214 pt for the Gantt. The owner checks it in V2; if it is too narrow, shrink the columns or the font on A4. |
+
 ## Owner tasks
 
+- **Now (Release 1, 2026-12-08):**
+  1. The manual checks V1–V4 in `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md` (a real P6 XER with progress, the A3 and A4 PDFs in Acrobat and a browser, a 2,000-activity export under 10 s, one full cycle against P6), and a look at the decisions D5–D18 listed there.
+  2. The production setup (`docs/runbooks/production.md`): Supabase Cloud in Frankfurt, Cloudflare Pages, the Google OAuth consent screen published, SMTP with a sender domain verified by SPF and DKIM.
+  3. The privacy notice (`/privacy`, `src/content/privacy-notice.ts`): have İTÜ's data-protection contact approve it (the [VERIFY] list in the verification notes), fill in `{controller name and contact}` and `{contact email}`, then set `PRIVACY_NOTICE_APPROVED = true` (runbook step 10).
+  4. A small pilot with people outside the lab.
+  5. Then the next design work: piece 2, insight analytics (delay analysis, critical-path change, S-curve deviation; spec D3, D4).
 - Before Phase 2: install Docker (done on the second computer).
 - During Phase 2: the decisions are taken (P2 spec D17–D28). Still to do: rename `master` to `main` on GitHub (Settings → General → Default branch) before CI (`.github/workflows/ci.yml`, Task 18) is pushed.
-- Now: optionally bump `package.json` `version` to `0.2.0`, approve or supply a favicon (Phase 1 item 15), then tag `v0.2.0` and push once the checklist is reviewed. The checklist (in the Phase 2 verification notes): the Google "G" mark file, the production runbook end to end, Google sign-in for invited and uninvited accounts, Cloudflare Pages deep links and headers, an invite accepted from a university inbox, the KVKK cross-border transfer check and privacy notice, and the Supabase plan limits.
+- From Phase 2: optionally bump `package.json` `version` to `0.2.0`, approve or supply a favicon (Phase 1 item 15), then tag `v0.2.0` and push once the checklist is reviewed. The checklist (in the Phase 2 verification notes): the Google "G" mark file, the production runbook end to end, Google sign-in for invited and uninvited accounts, Cloudflare Pages deep links and headers, an invite accepted from a university inbox, the KVKK cross-border transfer check and privacy notice, and the Supabase plan limits.
 - Billing stays a placeholder (`/settings/billing`); the owner chose to leave it for now.
 
 ## Left on the first computer

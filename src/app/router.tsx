@@ -10,20 +10,22 @@ import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { HomePage } from '@/pages/HomePage';
 import { LibraryPage } from '@/pages/LibraryPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { PrivacyPage } from '@/pages/PrivacyPage';
 import { ProjectFilesPage } from '@/pages/ProjectFilesPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { SchedulePage } from '@/pages/SchedulePage';
 import { SignInPage } from '@/pages/SignInPage';
 
-// Route table (spec §4.4, P2 spec §5.4). The auth pages sit outside RequireAuth and AppShell;
-// every other route sits under them, unknown paths included.
+// Route table (spec §4.4, P2 spec §5.4). The auth pages and the privacy notice (Release 1 R34) sit
+// outside RequireAuth and AppShell; every other route sits under them, unknown paths included.
 export const appRoutes: RouteObject[] = [
   { path: '/sign-in', element: <SignInPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/accept-invite', element: <AcceptInvitePage /> },
   { path: '/auth/callback', element: <AuthCallbackPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
   {
     path: '/',
     element: (

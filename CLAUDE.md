@@ -2,16 +2,18 @@
 
 Project memory for Claude Code. Read it at the start of every session.
 
-**Status:** Phase 4 core, Phase 4 later and Phase 3 deferred complete. The fixes from the review of PRs #1–#6 are done (`docs/superpowers/plans/2026-11-26-p4-review-fixes.md`, 2026-12-02). Next: a pilot-readiness plan and the Phase 5 spec.
+**Status:** Release 1 (update cycle and PDF report) complete: all 19 tasks of `docs/superpowers/plans/2026-12-03-update-cycle-report.md` (2026-12-08). Next: the owner's checks V1–V4; the production setup (Supabase Cloud in Frankfurt, Cloudflare Pages, the Google OAuth consent screen, SMTP with SPF/DKIM); the privacy notice approved by İTÜ's data-protection contact, then `PRIVACY_NOTICE_APPROVED = true`; a small pilot. The next design work is piece 2, insight analytics: delay analysis, critical-path change and S-curve deviation.
 
 Resuming on another computer or in a new session: read `docs/HANDOFF.md` first.
 
 ## What this is
 
-A construction-scheduling web app (our own product, first used as a lab tool). Phase 1 builds the signed-in app shell and the Home screen on mock data; Phase 2 moves the data layer to Supabase; Phase 3 adds projects, files and schedule imports; Phase 4 core adds the CPM engine, virtualized activity grid, Canvas 2D Gantt and locked schedule editor; Phase 4 later & Phase 3 deferred add Gantt drag-and-drop & link drawing, the `Ctrl+K` command palette, cross-workspace `/library`, Project Files folders/copy/search/bulk/Excel report, and Projects programs & self-contained coordinate map.
+A construction-scheduling web app (our own product, first used as a lab tool). Phase 1 builds the signed-in app shell and the Home screen on mock data; Phase 2 moves the data layer to Supabase; Phase 3 adds projects, files and schedule imports; Phase 4 core adds the CPM engine, virtualized activity grid, Canvas 2D Gantt and locked schedule editor; Phase 4 later & Phase 3 deferred add Gantt drag-and-drop & link drawing, the `Ctrl+K` command palette, cross-workspace `/library`, Project Files folders/copy/search/bulk/Excel report, and Projects programs & self-contained coordinate map. Release 1 adds the update cycle: progress entry inline and "as planned", Compare with a baseline, filters and grid views, New update, the PDF progress report and the public privacy notice.
 
-Sources of truth — read them before writing code. The Phase 4 later spec and Phase 4 core spec come first, then the Phase 3 core spec, then the Phase 2 spec and plan; the Phase 1 spec and plan hold for everything later phases leave unchanged.
+Sources of truth — read them before writing code. The Release 1 spec comes first, then the Phase 4 later spec and Phase 4 core spec, then the Phase 3 core spec, then the Phase 2 spec and plan; the Phase 1 spec and plan hold for everything later phases leave unchanged.
 
+- Release 1 (update cycle and PDF report) spec: `docs/superpowers/specs/2026-12-03-update-cycle-report-design.md`
+- Release 1 plan: `docs/superpowers/plans/2026-12-03-update-cycle-report.md` (verification notes: `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md`)
 - Phase 4 later & Phase 3 deferred spec: `docs/superpowers/specs/2026-11-23-phase4-later-design.md`
 - Phase 4 later & Phase 3 deferred plan: `docs/superpowers/plans/2026-11-23-phase4-later.md` (verification: `docs/superpowers/plans/2026-11-23-phase4-later-verification.md`)
 - Phase 4 core spec: `docs/superpowers/specs/2026-11-20-phase4-core-design.md`
@@ -28,6 +30,10 @@ Product context for later phases (read when designing them):
 - `docs/product/app-map.md` — every module of the full product, the domain model, the scheduling-engine rules and how modules depend on each other
 - `docs/product/roadmap.md` — phases P2–P7 and the improvement options
 - `docs/product/ops-study.md` — what we learned from Open Planner Studio (LGPL-3.0): a rules reference only; never copy its code (P3 core spec D58)
+
+User guides (they quote the app's labels; update them when that copy changes):
+
+- `docs/guides/update-cycle.md` — one periodic update, from the P6 import to the PDF progress report (Release 1 R36)
 
 If code and spec disagree, the spec wins. The plan's exact names, labels and copy strings (as pinned in its tests) count as part of the spec. If the spec looks wrong, or a task's tests can't pass without changing it, stop and ask the owner; never change the spec silently.
 

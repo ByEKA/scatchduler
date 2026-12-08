@@ -14,6 +14,12 @@ test('signing back in with a password', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Hello, Deniz' })).toBeVisible();
 });
 
+test('the privacy notice opens without signing in (S8)', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy notice' })).toBeVisible();
+  await expect(page).toHaveURL(/\/privacy$/);
+});
+
 test('continuing with Google in demo mode', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Hello, Deniz' })).toBeVisible();

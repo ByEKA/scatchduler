@@ -212,6 +212,15 @@ export function SignInPage(): ReactElement {
           ? 'Demo mode: any email and password sign you in.'
           : 'Access is by invitation. Ask a workspace owner to invite you.'}
       </p>
+      {/* R34: after the card's closing paragraph (AuthCard has no footer slot). */}
+      <p className="mt-3">
+        <Link
+          to="/privacy"
+          className="rounded-sm text-xs font-semibold text-link hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          Privacy notice
+        </Link>
+      </p>
     </AuthCard>
   );
 }

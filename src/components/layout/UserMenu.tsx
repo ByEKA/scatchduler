@@ -5,6 +5,7 @@ import {
   ExternalLink,
   LogOut,
   Moon,
+  ShieldCheck,
   Sun,
   User as UserIcon,
 } from 'lucide-react';
@@ -117,6 +118,12 @@ export function UserMenu(): ReactElement {
               Documentation
               <ExternalLink className="ml-auto size-3" aria-hidden="true" />
             </a>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className={ITEM_CLASSES}>
+            <Link to="/privacy">
+              <ShieldCheck aria-hidden="true" />
+              Privacy notice
+            </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild className={ITEM_CLASSES}>
             <Link to="/settings/billing">

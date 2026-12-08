@@ -30,6 +30,7 @@ Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's 
   - Check the storage settings. `p3_core_limits` raises the `schedule-imports` bucket to 50 MB per file. The project's global upload limit (Storage settings) must be at least 50 MB before it ships.
   - `p4_core_schedule_data` (`20261121121500_p4_core_schedule_data.sql`) adds the private `schedule-data` bucket (20 MB per file, `application/gzip`) with RLS policies granting read access to workspace members and share recipients while preventing editors from deleting active snapshots, plus `schedules` lock/revision/mode columns and 6 RPCs (15-minute idle lock TTL renewed every 2 minutes by the editor, with owner-only Force Unlock). After `npx supabase db push`, verify the private `schedule-data` bucket exists in Storage.
   - `p4_later_programs_folders_copy` (`20261123120000_p4_later_programs_folders_copy.sql`) adds `public.programs`, `public.folders` (up to 3 levels deep with sibling uniqueness and safe re-parenting on delete), `projects.program_id`, `schedules.folder_id`, `schedules.copied_from_id`, updated `project_summaries` and `schedule_items` views, and 8 RPCs (`create_program`, `rename_program`, `delete_program`, `create_folder`, `rename_folder`, `delete_folder`, `move_schedules_to_folder`, `copy_schedule`). Apply with `npx supabase db push` after merge; no extra Storage bucket or Edge Function changes are required.
+  - `r1_schedule_updates` (`20261203120000_r1_schedule_updates.sql`) adds `public.start_schedule_update` (Release 1 R21): a security definer function, granted to `authenticated` only, that copies a schedule as the project's next update and, in the same transaction, sets its status date, update number and, when asked, the current flag. Apply with `npx supabase db push` after merge; no new Storage bucket or Edge Function.
   - Check CORS for the `invitations` function on the hosted project (P2 spec D24). The local stack can't check this: its Kong gateway adds `Access-Control-Allow-Origin: *` to every functions response and answers full preflights itself, so the local integration test only checks the preflight status (204 / 403, sent without `Access-Control-Request-Method`). On the hosted project:
 
     ```bash
@@ -61,6 +62,11 @@ Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's 
   - Open a deep link such as `/home` directly and reload (SPA fallback).
   - Check the response headers, for example `curl -I <app origin>/home`, against `public/_headers`.
 - [ ] **9. Plan limits.** Check pausing of inactive free projects and the backup policy before inviting pilot users.
+- [ ] **10. Before inviting people outside the lab** (Release 1 R35).
+  - The privacy notice (`src/content/privacy-notice.ts`, shown at `/privacy`) is approved by İTÜ's data-protection contact, the placeholders `{controller name and contact}` and `{contact email}` are filled in, and `PRIVACY_NOTICE_APPROVED` is `true`. The points to check are the [VERIFY] list in `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md`.
+  - The Google OAuth consent screen is published (not left in testing).
+  - The SMTP sender domain is verified (SPF and DKIM).
+  - Backups are checked: the Supabase plan's backup policy (step 9) covers the production data.
 
 ## Migration rules
 
@@ -68,7 +74,7 @@ Never edit a migration that has reached production — add a new one. Run `npm r
 
 ## Data protection
 
-Data stays in the EU region; we store names, emails and work data only. Storing personal data of people in Turkey on EU servers is a cross-border transfer under KVKK, so before inviting people outside the lab, check the requirements with ITU's data-protection contact and publish a privacy notice. This note is not legal advice.
+Data stays in the EU region; we store names, emails and work data only. Storing personal data of people in Turkey on EU servers is a cross-border transfer under KVKK, so before inviting people outside the lab, check the requirements with ITU's data-protection contact and have the privacy notice at `/privacy` approved (step 10). This note is not legal advice.
 
 Stored original schedule files in `schedule-imports` can hold third parties' personal data (resource names and rates, the exporting user, email addresses); every member of the workspace can read them, and they are kept until their schedule is deleted. Materialized `ScheduleDocument` snapshots in the private `schedule-data` bucket store gzipped JSON copies of schedule WBS nodes, activities, relationships, notes and settings (which can include planner notes or names entered in activity fields); workspace members and explicit share recipients can read them, replaced snapshots are removed on save, and the active snapshot is deleted together with its schedule or project.
 
