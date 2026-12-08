@@ -77,13 +77,34 @@ const BASELINE_MILESTONE_LINE_WIDTH = 1.5;
 const HEADER_TOP_FONT = '500 11px Inter Variable, ui-sans-serif, system-ui, sans-serif';
 const HEADER_BOTTOM_FONT = '400 11px Inter Variable, ui-sans-serif, system-ui, sans-serif';
 
-/** Renders the sticky two-tier Gantt timescale header (44 px tall) aligned with the Grid header. */
+/** Space a timescale label keeps free in its cell, besides the label itself. */
+const HEADER_LABEL_PADDING = 4;
+/** How far a top-tier label starts into its cell, or into the view when its cell starts earlier. */
+const HEADER_TOP_LABEL_INSET = 6;
+
+export interface TimescaleHeaderOptions {
+  /**
+   * Print (the PDF report): also label the cells only partly in view, so a fitted span's edge
+   * months are named. A bottom-tier label is centred in its cell's visible part, and a top-tier
+   * label left out unless it fits whole in its cell's visible part. Off (the screen), a bottom-tier
+   * label sits at its cell's centre when that centre is in view, and a top-tier label sticks to the
+   * view's left edge.
+   */
+  labelPartialCells?: boolean;
+}
+
+/**
+ * Renders the sticky two-tier Gantt timescale header (44 px tall) aligned with the Grid header. A
+ * bottom-tier label is left out when its cell is narrower than the label and its padding.
+ */
 export function renderTimescaleHeader(
   draw: Draw2D,
   timescale: Timescale,
   scrollLeft: number,
   theme: GanttTheme,
+  options: TimescaleHeaderOptions = {},
 ): void {
+  const labelPartialCells = options.labelPartialCells ?? false;
   const half = Math.floor(draw.height / 2);
   draw.fillRect(0, 0, draw.width, draw.height, theme.card);
   const [topCells, bottomCells] = timescale.tiers(scrollLeft, scrollLeft + draw.width);
@@ -93,8 +114,12 @@ export function renderTimescaleHeader(
     const x = cell.x - scrollLeft;
     if (x + cell.width < 0 || x > draw.width) continue;
     draw.line(x, 0, x, half, theme.gridLine, { width: 1 });
-    const labelX = Math.max(x + 6, 6);
-    if (labelX < x + cell.width - 4) {
+    const labelX = Math.max(x + HEADER_TOP_LABEL_INSET, HEADER_TOP_LABEL_INSET);
+    const fits = labelPartialCells
+      ? labelX + draw.measureText(cell.label, HEADER_TOP_FONT) + HEADER_LABEL_PADDING <=
+        Math.min(x + cell.width, draw.width)
+      : labelX < x + cell.width - HEADER_LABEL_PADDING;
+    if (fits) {
       draw.text(labelX, half / 2, cell.label, {
         color: theme.foreground,
         font: HEADER_TOP_FONT,
@@ -112,15 +137,24 @@ export function renderTimescaleHeader(
     const x = cell.x - scrollLeft;
     if (x + cell.width < 0 || x > draw.width) continue;
     draw.line(x, half, x, draw.height, theme.gridLine, { width: 1 });
-    const center = x + cell.width / 2;
-    if (center >= 0 && center <= draw.width) {
-      draw.text(center, half + (draw.height - half) / 2, cell.label, {
-        color: theme.mutedForeground,
-        font: HEADER_BOTTOM_FONT,
-        align: 'center',
-        baseline: 'middle',
-      });
+    // Where the label is centred, and how wide the space for it is there.
+    let center = x + cell.width / 2;
+    let room = cell.width;
+    if (labelPartialCells) {
+      const visibleLeft = Math.max(x, 0);
+      const visibleRight = Math.min(x + cell.width, draw.width);
+      center = (visibleLeft + visibleRight) / 2;
+      room = visibleRight - visibleLeft;
+    } else if (center < 0 || center > draw.width) {
+      continue;
     }
+    if (draw.measureText(cell.label, HEADER_BOTTOM_FONT) + HEADER_LABEL_PADDING > room) continue;
+    draw.text(center, half + (draw.height - half) / 2, cell.label, {
+      color: theme.mutedForeground,
+      font: HEADER_BOTTOM_FONT,
+      align: 'center',
+      baseline: 'middle',
+    });
   }
 
   // Bottom border matching grid header

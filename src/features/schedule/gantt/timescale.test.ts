@@ -45,4 +45,20 @@ describe('Gantt timescale', () => {
     expect(qTop.map((c) => c.label)).toEqual(['2026']);
     expect(qBottom.map((c) => c.label)).toEqual(['Q1', 'Q2', 'Q3', 'Q4']);
   });
+
+  it('takes its own px per day, keeping the zoom’s tiers', () => {
+    const origin = civilDaysFromYmd(2026, 1, 5) * MINUTES_PER_DAY;
+    const ts = createTimescale('month', origin, 5);
+    expect(ts.pxPerDay).toBe(5);
+    expect(ts.x(origin + 10 * MINUTES_PER_DAY)).toBe(50);
+    expect(ts.minuteAt(50)).toBe(origin + 10 * MINUTES_PER_DAY);
+    // Month zoom's tiers at 5 px a day: February 2026 is 28 days, 140 px.
+    const [top, bottom] = ts.tiers(0, 60 * 5);
+    expect(top.map((c) => c.label)).toEqual(['2026']);
+    expect(bottom.map((c) => [c.label, c.width])).toEqual([
+      ['Jan', 155],
+      ['Feb', 140],
+      ['Mar', 155],
+    ]);
+  });
 });

@@ -51,11 +51,15 @@ function pad2(n: number): string {
 
 /**
  * Pure timezone-independent Gantt timescale mapping civil minutes ↔ viewport pixels across
- * four zoom levels (`day`, `week`, `month`, `quarter`) with two-tier header cells.
+ * four zoom levels (`day`, `week`, `month`, `quarter`) with two-tier header cells. `zoom` picks the
+ * header tiers; `pxPerDay` defaults to the zoom's own scale, and the PDF report passes the scale
+ * that fits its span to the page (Release 1 spec R31).
  */
-export function createTimescale(zoom: GanttZoom, originMinute: number): Timescale {
-  const pxPerDay = PX_PER_DAY[zoom];
-
+export function createTimescale(
+  zoom: GanttZoom,
+  originMinute: number,
+  pxPerDay: number = PX_PER_DAY[zoom],
+): Timescale {
   const x = (minute: number): number => ((minute - originMinute) / MINUTES_PER_DAY) * pxPerDay;
   const minuteAt = (px: number): number => originMinute + (px / pxPerDay) * MINUTES_PER_DAY;
 

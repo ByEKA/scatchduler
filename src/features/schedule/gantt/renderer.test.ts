@@ -518,3 +518,69 @@ describe('Gantt baseline bars (R26)', () => {
     expect(rects.some((r) => r[4] === THEME.baseline)).toBe(false);
   });
 });
+
+describe('Gantt timescale header labels', () => {
+  const at = (year: number, month: number, day: number) =>
+    civilDaysFromYmd(year, month, day) * MINUTES_PER_DAY;
+  /** The bottom tier's labels (centred) and the top tier's (left-aligned), with their x. */
+  function headerLabels(draw: ReturnType<typeof createRecordingDraw2D>) {
+    const texts = draw.calls
+      .filter((c) => c.op === 'text')
+      .map((c) => ({
+        x: c.args[0] as number,
+        label: c.args[2] as string,
+        align: (c.args[3] as { align?: string }).align,
+      }));
+    return {
+      top: texts.filter((t) => t.align === 'left'),
+      bottom: texts.filter((t) => t.align === 'center'),
+    };
+  }
+
+  it('skips a bottom-tier label wider than its cell, and still labels every screen cell', () => {
+    // Quarter cells about 9 px wide can't hold "Q1" (13 px + 4).
+    const narrow = createRecordingDraw2D(400, 44);
+    renderTimescaleHeader(narrow, createTimescale('quarter', at(2026, 1, 1), 0.1), 0, TEST_THEME);
+    expect(headerLabels(narrow).bottom).toEqual([]);
+
+    // On screen the cells are wide enough: 640 px of day zoom label all 20 days.
+    const screen = createRecordingDraw2D(640, 44);
+    renderTimescaleHeader(screen, createTimescale('day', at(2026, 1, 5)), 0, TEST_THEME);
+    expect(headerLabels(screen).bottom).toHaveLength(20);
+  });
+
+  it('labels the cells only partly in view when asked, centred in their visible part', () => {
+    // 04.01–14.03.2026 at 5 px a day: Jan −15…140, Feb 140…280, Mar 280…435 in a 345 px view.
+    const timescale = createTimescale('month', at(2026, 1, 4), 5);
+    const screen = createRecordingDraw2D(345, 44);
+    renderTimescaleHeader(screen, timescale, 0, TEST_THEME);
+    expect(headerLabels(screen).bottom.map((t) => t.label)).toEqual(['Jan', 'Feb']);
+
+    const print = createRecordingDraw2D(345, 44);
+    renderTimescaleHeader(print, timescale, 0, TEST_THEME, { labelPartialCells: true });
+    expect(headerLabels(print).bottom).toEqual([
+      { x: 70, label: 'Jan', align: 'center' },
+      { x: 210, label: 'Feb', align: 'center' },
+      { x: 312.5, label: 'Mar', align: 'center' },
+    ]);
+
+    // A left edge cell whose centre is out of view: Jan −95…60 from 20.01.
+    const left = createRecordingDraw2D(345, 44);
+    renderTimescaleHeader(left, createTimescale('month', at(2026, 1, 20), 5), 0, TEST_THEME, {
+      labelPartialCells: true,
+    });
+    expect(headerLabels(left).bottom[0]).toEqual({ x: 30, label: 'Jan', align: 'center' });
+  });
+
+  it('leaves out a top-tier label that does not fit its visible part when labelling partial cells', () => {
+    // Week zoom from 29.12.2025: "Dec 2025" (52 px) has only 36 px before January.
+    const timescale = createTimescale('week', at(2025, 12, 29));
+    const screen = createRecordingDraw2D(400, 44);
+    renderTimescaleHeader(screen, timescale, 0, TEST_THEME);
+    expect(headerLabels(screen).top.map((t) => t.label)).toEqual(['Dec 2025', 'Jan 2026']);
+
+    const print = createRecordingDraw2D(400, 44);
+    renderTimescaleHeader(print, timescale, 0, TEST_THEME, { labelPartialCells: true });
+    expect(headerLabels(print).top).toEqual([{ x: 42, label: 'Jan 2026', align: 'left' }]);
+  });
+});
