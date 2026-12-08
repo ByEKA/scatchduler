@@ -1,9 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { ScheduleDocument, WallClock } from '@/data/schedule-types';
+import type { ScheduleComparison, ScheduleDocument, WallClock } from '@/data/schedule-types';
 import { solve } from '@/engine';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
-import { effectiveFilters, matchingActivityIds } from '@/features/schedule/filters';
+import {
+  effectiveFilters,
+  matchingActivityIds,
+  shownScheduleRows,
+  type FilterId,
+} from '@/features/schedule/filters';
 
 function doc(statusDate: WallClock | null): ScheduleDocument {
   const base = makeDocument({
@@ -106,5 +111,79 @@ describe('filters, controller decisions for Task 13', () => {
     const stored = new Set(['critical', 'behindBaseline'] as const);
     expect([...effectiveFilters(stored, false)]).toEqual(['critical']);
     expect(effectiveFilters(stored, true)).toBe(stored);
+  });
+});
+
+describe('shownScheduleRows (R23, R28 "Rows shown now")', () => {
+  /** Two unlinked activities: the longer one is critical. */
+  function calculated(xDays: number, yDays: number): ScheduleDocument {
+    const base = makeDocument({
+      activities: [
+        makeActivity({ id: 'x', code: 'X', originalDuration: xDays * 480, order: 0 }),
+        makeActivity({ id: 'y', code: 'Y', originalDuration: yDays * 480, order: 1 }),
+      ],
+    });
+    const solved = solve(base, { calculatedAt: '2026-01-01T00:00:00.000Z' });
+    if (!solved.ok) throw new Error(solved.error.message);
+    return { ...base, computed: solved.summary };
+  }
+  function codes(
+    document: ScheduleDocument,
+    options: {
+      summary?: ScheduleDocument['computed'];
+      storedFilters?: ReadonlySet<FilterId>;
+      searchIds?: ReadonlySet<string> | null;
+      comparison?: ScheduleComparison | null;
+    } = {},
+  ): string[] {
+    const summary = options.summary === undefined ? document.computed : options.summary;
+    return shownScheduleRows({
+      document,
+      summary,
+      rollups: summary?.wbsRollups ?? {},
+      collapsedWbsIds: new Set(),
+      storedFilters: options.storedFilters ?? new Set(),
+      searchIds: options.searchIds ?? null,
+      comparison: options.comparison ?? null,
+    }).map((row) => row.code);
+  }
+  const critical = new Set<FilterId>(['critical']);
+
+  it('matches the filters on the given dates, not on earlier ones', () => {
+    const before = calculated(5, 3);
+    const after = calculated(5, 8);
+    expect(codes(before, { storedFilters: critical })).toEqual(['X']);
+    expect(codes(after, { storedFilters: critical })).toEqual(['Y']);
+    // The document's stored solve is older: the dates come from `summary`, as in the grid.
+    expect(
+      codes(
+        { ...after, computed: before.computed },
+        {
+          summary: after.computed,
+          storedFilters: critical,
+        },
+      ),
+    ).toEqual(['Y']);
+  });
+
+  it('applies Behind baseline only with a comparison, and the search in filter mode', () => {
+    const document = calculated(5, 3);
+    const behind = new Set<FilterId>(['behindBaseline']);
+    const comparison: ScheduleComparison = {
+      activities: {
+        x: { baselineStart: null, baselineFinish: null, startVariance: 0, finishVariance: 0 },
+        y: { baselineStart: null, baselineFinish: null, startVariance: 0, finishVariance: -480 },
+      },
+      added: 0,
+      removed: 0,
+      duplicateCodes: 0,
+      baselineFinish: null,
+      forecastFinish: null,
+      finishVariance: null,
+    };
+    expect(codes(document, { storedFilters: behind })).toEqual(['X', 'Y']);
+    expect(codes(document, { storedFilters: behind, comparison })).toEqual(['Y']);
+    expect(codes(document, { searchIds: new Set(['x']) })).toEqual(['X']);
+    expect(codes(document, { storedFilters: critical, searchIds: new Set(['y']) })).toEqual([]);
   });
 });

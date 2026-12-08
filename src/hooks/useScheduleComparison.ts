@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import type { ScheduleComparison, ScheduleDocument } from '@/data/schedule-types';
 import type { ID, Role, Schedule } from '@/data/types';
 import { retryOnNewEngineClient } from '@/hooks/engine-retry';
@@ -9,6 +10,14 @@ import { useScheduleEngine } from '@/hooks/useScheduleEngine';
 export interface ScheduleComparisonState {
   status: 'off' | 'loading' | 'ready' | 'error';
   comparison: ScheduleComparison | null;
+  /**
+   * Once the compared schedule is loaded (while its comparison runs, and when ready): compares
+   * another version of the open document, such as one just calculated, with the same compared
+   * schedule, outside the cache. The PDF export compares what it prints with it, so a report never
+   * pairs its dates with variances from before a calculation, or from a comparison still on screen
+   * while a newer one runs (R27).
+   */
+  compareDocument?: (document: ScheduleDocument) => Promise<ScheduleComparison>;
 }
 
 const OFF: ScheduleComparisonState = { status: 'off', comparison: null };
@@ -84,11 +93,25 @@ export function useScheduleComparison(input: {
     queryFn: (): Promise<ScheduleComparison> => compare(document, comparedDocument!),
   });
 
+  const compareDocument = useCallback(
+    (current: ScheduleDocument): Promise<ScheduleComparison> => {
+      if (comparedDocument === null) {
+        return Promise.reject(new Error('The compared schedule is not loaded.'));
+      }
+      return compare(current, comparedDocument);
+    },
+    [compare, comparedDocument],
+  );
+
   if (other === undefined) return OFF;
   if (otherState.status === 'loading' || otherState.status === 'materializing') return LOADING;
   if (otherState.status !== 'ready') return ERROR;
   if (needsSolve && solveQuery.isError) return ERROR;
-  if (query.data !== undefined) return { status: 'ready', comparison: query.data };
+  if (query.data !== undefined) {
+    return { status: 'ready', comparison: query.data, compareDocument };
+  }
   if (query.isError) return ERROR;
-  return LOADING;
+  return comparedDocument === null
+    ? LOADING
+    : { status: 'loading', comparison: null, compareDocument };
 }

@@ -131,6 +131,7 @@ function renderToolbar(props: {
   workspace?: WorkspaceSummary;
   editor?: ScheduleEditorController;
   onNewUpdate?: () => void;
+  onExportPdf?: () => void;
 }) {
   return render(
     <TooltipProvider delayDuration={0}>
@@ -144,6 +145,7 @@ function renderToolbar(props: {
         detailsOpen={false}
         onToggleDetails={vi.fn()}
         onNewUpdate={props.onNewUpdate}
+        onExportPdf={props.onExportPdf}
       />
     </TooltipProvider>,
   );
@@ -306,6 +308,25 @@ describe('ScheduleToolbar', () => {
     renderToolbar({ ...props, onNewUpdate: vi.fn() });
     expect(screen.getByRole('toolbar', { name: 'Schedule toolbar' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New update' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['in View mode', { workspace: makeWorkspace('owner') }],
+    ['in Edit mode', { editor: makeEditor({ mode: 'edit' }) }],
+    ['to viewers', { workspace: makeWorkspace('viewer') }],
+    ['on archived schedules', { schedule: makeSchedule({ archivedAt: '2026-01-10T00:00:00Z' }) }],
+  ])('offers Export PDF after Details %s (R27)', async (_case, props) => {
+    const user = userEvent.setup();
+    const onExportPdf = vi.fn();
+    renderToolbar({ ...props, onExportPdf });
+
+    const exportPdf = screen.getByRole('button', { name: 'Export PDF' });
+    const details = screen.getByRole('button', { name: 'Details' });
+    expect(details.compareDocumentPosition(exportPdf) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await user.click(exportPdf);
+    expect(onExportPdf).toHaveBeenCalledTimes(1);
   });
 
   it('disables Discard and Done editing while a save runs', () => {

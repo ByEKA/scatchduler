@@ -1,6 +1,12 @@
 import { activityDisplayDates } from '@/data/schedule-dates';
-import type { ScheduleActivity, ScheduleComparison, ScheduleDocument } from '@/data/schedule-types';
-import { activityFloat } from '@/features/schedule/rows';
+import type {
+  ComputedScheduleSummary,
+  ComputedWbsRollup,
+  ScheduleActivity,
+  ScheduleComparison,
+  ScheduleDocument,
+} from '@/data/schedule-types';
+import { activityFloat, buildVisibleRows, type VisibleRow } from '@/features/schedule/rows';
 import { wallClockToCivilMinutes } from '@/lib/civil-date';
 
 /** The Filter menu's checkboxes (Release 1 spec §4.7 R23). */
@@ -133,4 +139,61 @@ export function effectiveFilters(
   const next = new Set(stored);
   next.delete('behindBaseline');
   return next;
+}
+
+/** The activities both sets keep; `null` stands for no filter. */
+export function intersectActivityIds(
+  a: ReadonlySet<string> | null,
+  b: ReadonlySet<string> | null,
+): ReadonlySet<string> | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  const both = new Set<string>();
+  for (const id of a) if (b.has(id)) both.add(id);
+  return both;
+}
+
+/**
+ * The activities the grid shows (R23), or `null` when nothing filters: the Filter menu's stored
+ * choice in force (`effectiveFilters`) over `datesDocument`'s shown dates and `comparison`, AND the
+ * search's activities in filter mode (`searchIds`, `null` outside it).
+ */
+export function shownActivityIds(
+  datesDocument: ScheduleDocument,
+  storedFilters: ReadonlySet<FilterId>,
+  searchIds: ReadonlySet<string> | null,
+  comparison: ScheduleComparison | null,
+): ReadonlySet<string> | null {
+  const filters = effectiveFilters(storedFilters, comparison !== null);
+  return intersectActivityIds(matchingActivityIds(datesDocument, filters, comparison), searchIds);
+}
+
+/**
+ * The rows the grid shows for these dates (R23, R28 "Rows shown now"): `buildVisibleRows` with the
+ * collapsed WBS and the activities of `shownActivityIds`, the filters matched on `summary`'s dates
+ * and `comparison`. The PDF export builds its rows again with this after it calculates, so a
+ * filter that depends on dates (critical, float, needs progress, behind baseline) lists what the
+ * new dates match.
+ */
+export function shownScheduleRows(input: {
+  document: ScheduleDocument;
+  /** The solve the dates come from, as the grid takes it. */
+  summary: ComputedScheduleSummary | null;
+  rollups: Record<string, ComputedWbsRollup>;
+  collapsedWbsIds: ReadonlySet<string>;
+  storedFilters: ReadonlySet<FilterId>;
+  searchIds: ReadonlySet<string> | null;
+  comparison: ScheduleComparison | null;
+}): VisibleRow[] {
+  const { document, summary, comparison } = input;
+  const datesDocument: ScheduleDocument =
+    summary === document.computed ? document : { ...document, computed: summary };
+  return buildVisibleRows(
+    document,
+    summary,
+    input.rollups,
+    input.collapsedWbsIds,
+    shownActivityIds(datesDocument, input.storedFilters, input.searchIds, comparison),
+    comparison,
+  );
 }

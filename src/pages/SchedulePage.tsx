@@ -25,9 +25,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ProgressChanges, ScheduleDocument, WallClock } from '@/data/schedule-types';
 import type { StatusDateChange } from '@/data/status-date';
-import type { Schedule, WorkspaceSummary } from '@/data/types';
+import type { Project, Schedule, WorkspaceSummary } from '@/data/types';
 import { useDialogs } from '@/features/dialogs/DialogsProvider';
 import { readStartUpdate, type StartUpdateState } from '@/features/files/new-update-schema';
+import { ExportPdfDialog, type ReportDates } from '@/features/report/ExportPdfDialog';
 import {
   useRegisterSchedulePalette,
   type SchedulePaletteCommandItem,
@@ -37,7 +38,7 @@ import { CompareWithSelect } from '@/features/schedule/CompareWithSelect';
 import { CycleErrorBanner } from '@/features/schedule/CycleErrorBanner';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
 import { FilterMenu } from '@/features/schedule/FilterMenu';
-import { effectiveFilters, matchingActivityIds } from '@/features/schedule/filters';
+import { effectiveFilters, shownActivityIds, shownScheduleRows } from '@/features/schedule/filters';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
 import {
@@ -140,18 +141,6 @@ async function openStartedUpdate({
   }
 }
 
-/** The activities both sets keep; `null` stands for no filter. */
-function intersectActivityIds(
-  a: ReadonlySet<string> | null,
-  b: ReadonlySet<string> | null,
-): ReadonlySet<string> | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  const both = new Set<string>();
-  for (const id of a) if (b.has(id)) both.add(id);
-  return both;
-}
-
 /** R15: the status-bar notice for codes that appear more than once on either side. */
 function duplicateCodesNotice(count: number): string {
   return count === 1
@@ -161,6 +150,7 @@ function duplicateCodesNotice(count: number): string {
 
 function ScheduleEditorWorkspace({
   schedule,
+  project,
   projectSchedules,
   workspace,
   initialDocument,
@@ -171,6 +161,8 @@ function ScheduleEditorWorkspace({
   onStartUpdateHandled,
 }: {
   schedule: Schedule;
+  /** The project the PDF report is headed with (R29). */
+  project: Pick<Project, 'code' | 'name'>;
   /** The project's schedules, archived included, for Compare with (R14). */
   projectSchedules: readonly Schedule[];
   workspace: WorkspaceSummary;
@@ -209,6 +201,7 @@ function ScheduleEditorWorkspace({
   );
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('details');
   const [updateProgressOpen, setUpdateProgressOpen] = useState(false);
+  const [exportPdfOpen, setExportPdfOpen] = useState(false);
   const { progressAsPlanned } = useScheduleEngine();
   const mountedRef = useRef(true);
   // The schedule whose R22 flow has started. StrictMode runs effects twice in development; the
@@ -280,7 +273,11 @@ function ScheduleEditorWorkspace({
   );
   const compareWith =
     compareWithId === null ? undefined : projectSchedules.find((s) => s.id === compareWithId);
-  const { comparison, status: comparisonStatus } = useScheduleComparison({
+  const {
+    comparison,
+    status: comparisonStatus,
+    compareDocument,
+  } = useScheduleComparison({
     schedule,
     document: shownDocument,
     other: compareWith,
@@ -295,13 +292,9 @@ function ScheduleEditorWorkspace({
   );
   // R23: the Filter menu's activities (over the dates shown on screen) AND the search in filter
   // mode; buildVisibleRows keeps the WBS ancestors of what is left.
-  const menuFilterIds = useMemo(
-    () => matchingActivityIds(shownDocument, filters, comparison),
-    [comparison, filters, shownDocument],
-  );
   const filterActivityIds = useMemo(
-    () => intersectActivityIds(menuFilterIds, searchFilterIds),
-    [menuFilterIds, searchFilterIds],
+    () => shownActivityIds(shownDocument, storedFilters, searchFilterIds, comparison),
+    [comparison, searchFilterIds, shownDocument, storedFilters],
   );
 
   const visibleRows = useMemo(
@@ -324,6 +317,15 @@ function ScheduleEditorWorkspace({
     ],
   );
 
+  // R28 "Rows shown now": the same filters, search and collapsed WBS over the dates and comparison
+  // the PDF prints, which Export PDF may have just calculated and compared again (R27, D18).
+  const { collapsedWbsIds } = editor;
+  const buildShownRows = useCallback(
+    (dates: ReportDates) =>
+      shownScheduleRows({ ...dates, collapsedWbsIds, storedFilters, searchIds: searchFilterIds }),
+    [collapsedWbsIds, searchFilterIds, storedFilters],
+  );
+
   // R25: a Shift+click range runs over the rows shown now, in their order.
   const orderedKeys = useMemo(() => visibleRows.map((r) => r.key), [visibleRows]);
   const { selectRow } = editor;
@@ -336,6 +338,7 @@ function ScheduleEditorWorkspace({
   const selectedActivityCount = selectedIds.length;
 
   const openUpdateProgress = useCallback(() => setUpdateProgressOpen(true), []);
+  const openExportPdf = useCallback(() => setExportPdfOpen(true), []);
 
   // R12: Apply sets the new status date and the progress as one undoable edit; Auto-calculate
   // follows as for any edit.
@@ -648,6 +651,7 @@ function ScheduleEditorWorkspace({
         onToggleDetails={toggleDetails}
         onJumpToActivity={jumpAndScrollToActivity}
         onUpdateProgress={openUpdateProgress}
+        onExportPdf={openExportPdf}
         onNewUpdate={() =>
           openDialog('newUpdate', { projectId: schedule.projectId, scheduleId: schedule.id })
         }
@@ -857,6 +861,25 @@ function ScheduleEditorWorkspace({
         onApply={applyProgressUpdate}
       />
 
+      {/* R27–R29: the progress report of what's on screen, unsaved edits included. */}
+      <ExportPdfDialog
+        open={exportPdfOpen}
+        onOpenChange={setExportPdfOpen}
+        editor={editor}
+        schedule={schedule}
+        project={project}
+        comparison={comparison}
+        comparedWith={
+          comparisonStatus === 'loading' || comparisonStatus === 'ready'
+            ? (compareWith ?? null)
+            : null
+        }
+        shownRows={visibleRows}
+        buildShownRows={buildShownRows}
+        view={gridView}
+        compareDocument={compareDocument}
+      />
+
       <DirtyLeaveDialog
         open={blocker.state === 'blocked'}
         onKeep={() => {
@@ -877,12 +900,14 @@ function ScheduleEditorWorkspace({
 
 function ScheduleDocumentHost({
   schedule,
+  project,
   projectSchedules,
   workspace,
   startUpdate,
   onStartUpdateHandled,
 }: {
   schedule: Schedule;
+  project: Pick<Project, 'code' | 'name'>;
   projectSchedules: readonly Schedule[];
   workspace: WorkspaceSummary;
   startUpdate: StartUpdateRequest | null;
@@ -972,6 +997,7 @@ function ScheduleDocumentHost({
     <ScheduleEditorWorkspace
       key={schedule.id}
       schedule={schedule}
+      project={project}
       projectSchedules={projectSchedules}
       workspace={workspace}
       initialDocument={docState.document}
@@ -1103,6 +1129,7 @@ export function SchedulePage(): ReactElement {
     <ScheduleDocumentHost
       key={schedule.id}
       schedule={schedule}
+      project={project}
       projectSchedules={allSchedules}
       workspace={workspace}
       startUpdate={startUpdate}

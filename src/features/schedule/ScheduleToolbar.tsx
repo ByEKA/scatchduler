@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Check,
   CopyPlus,
+  FileDown,
   FolderPlus,
   GitBranch,
   Link2,
@@ -78,6 +79,8 @@ export interface ScheduleToolbarProps {
    * schedule that isn't archived.
    */
   onNewUpdate?: () => void;
+  /** Opens the Export PDF dialog (Release 1 R27); its button shows in both modes, for every role. */
+  onExportPdf?: () => void;
 }
 
 const OUTLINE_CLASSES = 'border-input bg-card dark:bg-card';
@@ -111,6 +114,7 @@ export function ScheduleToolbar({
   viewSlot,
   onUpdateProgress,
   onNewUpdate,
+  onExportPdf,
 }: ScheduleToolbarProps): ReactElement {
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -488,6 +492,20 @@ export function ScheduleToolbar({
           <PanelBottom className="size-3.5" aria-hidden="true" />
           Details
         </Button>
+
+        {/* R27: the progress report, in both modes and for every role */}
+        {onExportPdf !== undefined && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className={OUTLINE_CLASSES}
+            onClick={onExportPdf}
+          >
+            <FileDown className="size-3.5" aria-hidden="true" />
+            Export PDF
+          </Button>
+        )}
 
         {filterSlot}
         {searchSlot}

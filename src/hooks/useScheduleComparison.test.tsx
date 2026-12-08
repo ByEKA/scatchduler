@@ -104,6 +104,52 @@ describe('useScheduleComparison (R14–R18)', () => {
     expect(solveSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('compares another version of the open document with the same compared schedule (R27)', async () => {
+    const dl = createTestDataLayer();
+    const { up02, bl01, document } = await loadUpdate2(dl);
+    const { result } = renderHook(
+      () => useScheduleComparison({ schedule: up02, document, other: bl01, role: 'owner' }),
+      { wrapper: createQueryWrapper(dl) },
+    );
+    await waitFor(() => expect(result.current.status).toBe('ready'), { timeout: 5000 });
+    const shown = result.current.comparison!;
+
+    await expect(result.current.compareDocument!(document)).resolves.toEqual(shown);
+    // A later status date pushes the remaining work out, so the project slips further.
+    const moved = { ...document.settings, statusDate: '2027-03-01T08:00' };
+    const solved = solve(
+      { ...document, settings: moved },
+      { calculatedAt: '2026-12-02T00:00:00Z' },
+    );
+    if (!solved.ok) throw new Error(solved.error.message);
+    const later = await result.current.compareDocument!({
+      ...document,
+      settings: moved,
+      computed: solved.summary,
+    });
+    expect(later.finishVariance!).toBeLessThan(shown.finishVariance!);
+  });
+
+  it('offers compareDocument while the comparison on screen is still computing', async () => {
+    const client = engineClient.createEngineClient({ createWorker: () => null });
+    // The comparison for the screen never settles in this test.
+    vi.spyOn(client, 'compare').mockImplementationOnce(() => new Promise(() => undefined));
+    vi.spyOn(engineClient, 'createEngineClient').mockReturnValue(client);
+    const dl = createTestDataLayer();
+    const { up02, bl01, document } = await loadUpdate2(dl);
+    const { result } = renderHook(
+      () => useScheduleComparison({ schedule: up02, document, other: bl01, role: 'owner' }),
+      { wrapper: createQueryWrapper(dl) },
+    );
+
+    await waitFor(() => expect(result.current.compareDocument).toBeDefined(), { timeout: 5000 });
+    expect(result.current.status).toBe('loading');
+    expect(result.current.comparison).toBeNull();
+    const comparison = await result.current.compareDocument!(document);
+    expect(Object.keys(comparison.activities)).toHaveLength(6);
+    expect(client.compare).toHaveBeenCalledTimes(2);
+  });
+
   it('is off without another schedule', async () => {
     const dl = createTestDataLayer();
     const harbor = dl.store.read().projects.find((p) => p.code === '003')!;
