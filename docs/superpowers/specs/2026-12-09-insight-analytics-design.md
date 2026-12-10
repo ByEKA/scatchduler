@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Date** | 2026-12-09 |
-| **Status** | Draft for the owner's approval. On 2026-12-09 the owner asked us to go ahead without the design questions ("devam"), so every choice of the how is our call (D3–D19), listed for the owner to check while reading. A builder check ran on 2026-12-09, and its questions became D15–D19 |
+| **Status** | Approved by the owner on 2026-12-10 ("devam"). On 2026-12-09 the owner asked us to go ahead without the design questions, so every choice of the how is our call (D3–D19), listed for the owner to check. A builder check ran on 2026-12-09, and its questions became D15–D19 |
 | **Builds on** | `main` at 42fe307: Release 1 spec `2026-12-03-update-cycle-report-design.md` (§4.5 comparison, §4.6 new update, §4.11 PDF report), P4 core spec `2026-11-20-phase4-core-design.md` (engine, rollup), P3 core spec `2026-11-05-phase3-core-design.md` (R7 update numbers, schedule tags) |
-| **Plan** | `docs/superpowers/plans/2026-12-09-insight-analytics.md` (to be written after approval) |
+| **Plan** | `docs/superpowers/plans/2026-12-09-insight-analytics.md` (15 tasks; its "Calls this plan makes" section lists where it makes the rules precise) |
 | **Numbering** | This spec's G, S, R, V and D numbers are its own and start at 1. "Release 1 R…" refers to the Release 1 spec |
 | **Readers** | Implementer and product owner |
 | **Language** | UI copy, code and docs in English |
