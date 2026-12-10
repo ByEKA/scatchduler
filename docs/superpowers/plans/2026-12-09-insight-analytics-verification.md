@@ -56,7 +56,19 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
 | D17 | The split inserts progress only | `buildHalfStep` (Task 5) | |
 | D18 | BEI counts early finishes and can exceed 1.00 | `progressCurves` (Task 6) | |
 | D19 | A change-count toggle lists every activity with that tag | The Delays tab (Task 11) | |
+| D20 | The update number decides membership: a numbered non-primary baseline stays in the series (from the Task 1 review) | `selectAnalysisSeries` (Task 1) | |
 
 ## Controller notes (decisions and follow-ups by task)
 
 - Plan (2026-12-10): the plan makes 12 calls of its own; they are listed under "Calls this plan makes" and apply to every task.
+- Task 1 (e5d5066):
+  - **Tests moved off UP-01.** UP-01 now stores the `'update1'` document. `LibraryPage.test.tsx` and `ScheduleDetailsDialog.test.tsx` now use Riverside's empty MS-01 instead of UP-01.
+  - **D20.** Both reviewers flagged R1's contradiction for a numbered non-primary baseline. The update number decides; this is recorded as spec D20 and pinned by a test.
+  - **Extra tests.** The controller added tests for:
+    - the cap at exactly 60;
+    - R4's nearest-earlier comparison and equal dates;
+    - `activityLateDates` in Calculated mode;
+    - Update 1's A1010 values;
+    - the Library's link before Hide empty.
+  - **Mutation check.** Seven deliberate mutations of the new rules were each caught.
+  - **Follow-up for hand checks (goes into HANDOFF in Task 15).** A browser that stored the mock database before this commit keeps UP-01 without data, because the mock database version wasn't raised (Release 1 didn't raise it for BL-01 either). Run `window.__resetMockDb()` in the browser console before checking the Dashboard by hand. A local Supabase stack seeded earlier needs `npm run db:reset`.
