@@ -1,4 +1,10 @@
-import { makeSeedScheduleDocument, seed, type MockDb, type Scenario } from '@/data/mock/seed';
+import {
+  makeSeedScheduleDocument,
+  seed,
+  seedDocumentVariant,
+  type MockDb,
+  type Scenario,
+} from '@/data/mock/seed';
 import type { ScheduleDocument } from '@/data/schedule-types';
 import type { Role } from '@/data/types';
 import { readKey, removeKey, writeKey, type StorageLike } from '@/lib/storage';
@@ -107,14 +113,15 @@ export function createMockStore({
     }
   };
 
-  // A seeded baseline gets the unprogressed variant of the seed document (Release 1 S5).
+  // Each seeded schedule gets its variant of the seed document (`seedDocumentVariant`): a baseline
+  // the unprogressed one (Release 1 S5), Update 1 its own (Release 2 §5.2).
   const hydrateSeedSnapshots = (next: MockDb): void => {
     for (const schedule of next.schedules) {
       if (schedule.dataFilePath !== null) {
         writeSnapshot(
           schedule.dataFilePath,
           makeSeedScheduleDocument(schedule.statusDate, {
-            variant: schedule.baseline !== 'none' ? 'baseline' : 'update',
+            variant: seedDocumentVariant(schedule),
           }),
         );
       }

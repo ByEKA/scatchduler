@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seed, type MockDb } from '@/data/mock/seed';
+import { seed, seedDocumentVariant, type MockDb } from '@/data/mock/seed';
 import { createTestDataLayer } from '@/test/fakes';
 
 const now = new Date('2026-10-14T10:00:00.000Z');
@@ -55,6 +55,28 @@ describe('seed', () => {
     expect(bl01).toMatchObject({ hasScheduleData: true, activityCount: 6 });
     const { document } = await dl.repository.getScheduleDocument(bl01.id);
     expect(document!.activities.map((a) => a.status)).toEqual(Array(6).fill('not_started'));
+  });
+
+  it("stores Update 1's own document for 003 UP-01 (Release 2 §5.2)", async () => {
+    const dl = createTestDataLayer({ now });
+    const harbor = dl.store.read().projects.find((p) => p.code === '003')!;
+    const up01 = (await dl.repository.listSchedules(harbor.id)).find((s) => s.code === 'UP-01')!;
+    expect(up01).toMatchObject({ hasScheduleData: true, activityCount: 6 });
+    const { document } = await dl.repository.getScheduleDocument(up01.id);
+    const byCode = new Map(document!.activities.map((a) => [a.code, a]));
+    expect(byCode.get('A1010')).toMatchObject({
+      remainingDuration: 960,
+      percent: { duration: 33.3 },
+    });
+    expect(byCode.get('A1020')).toMatchObject({ originalDuration: 960, remainingDuration: 960 });
+    expect(byCode.get('A1030')).toMatchObject({ originalDuration: 1440, remainingDuration: 1440 });
+    expect(document!.relationships.find((r) => r.id === 'rel:00002')).toMatchObject({
+      type: 'FS',
+      lagMinutes: 0,
+    });
+    expect(seedDocumentVariant({ baseline: 'none', updateNumber: 1 })).toBe('update1');
+    expect(seedDocumentVariant({ baseline: 'primary', updateNumber: 1 })).toBe('baseline');
+    expect(seedDocumentVariant({ baseline: 'none', updateNumber: 2 })).toBe('update');
   });
 
   it('stores status dates as local calendar dates', () => {

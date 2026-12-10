@@ -1,4 +1,9 @@
-import type { ScheduleActivity, ScheduleDocument, WallClock } from '@/data/schedule-types';
+import type {
+  ComputedActivityResult,
+  ScheduleActivity,
+  ScheduleDocument,
+  WallClock,
+} from '@/data/schedule-types';
 
 /** The start and finish an activity shows to the user; `null` when it has none. */
 export interface ProgressDates {
@@ -35,6 +40,55 @@ export function activityDisplayDates(
       activity.actualFinish ??
       null,
   };
+}
+
+/**
+ * An activity's late dates as the user sees them (Release 2 R5): the calculated late dates in
+ * Calculated mode when the solve has a result for the activity, else the imported late dates, else
+ * nothing.
+ */
+export function activityLateDates(
+  document: ScheduleDocument,
+  activity: ScheduleActivity,
+): ProgressDates {
+  const computed =
+    document.settings.displayMode === 'calculated'
+      ? document.computed?.activities[activity.id]
+      : undefined;
+  return {
+    start: computed?.lateStart ?? activity.sourceDates?.late.start ?? null,
+    finish: computed?.lateFinish ?? activity.sourceDates?.late.finish ?? null,
+  };
+}
+
+/**
+ * An activity's total float and criticality as the grid shows them: the solve's results when
+ * there are any for it, else the imported total float against the schedule's thresholds (D11: a
+ * completed activity is never critical or near-critical). The R23 filters and the Release 2
+ * analysis (R5) use the same rule.
+ */
+export function activityFloat(
+  document: ScheduleDocument,
+  computed: ComputedActivityResult | undefined,
+  act: ScheduleActivity,
+): { totalFloat: number | null; isCritical: boolean; isNearCritical: boolean } {
+  if (computed !== undefined) {
+    return {
+      totalFloat: computed.totalFloat,
+      isCritical: computed.isCritical,
+      isNearCritical: computed.isNearCritical,
+    };
+  }
+  const totalFloat = act.sourceDates?.totalFloat ?? null;
+  const completed = act.status === 'completed';
+  const isCritical =
+    !completed && totalFloat !== null && totalFloat <= document.settings.criticalThresholdMinutes;
+  const isNearCritical =
+    !completed &&
+    !isCritical &&
+    totalFloat !== null &&
+    totalFloat <= document.settings.nearCriticalThresholdMinutes;
+  return { totalFloat, isCritical, isNearCritical };
 }
 
 /**

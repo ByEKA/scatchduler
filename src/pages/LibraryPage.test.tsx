@@ -44,12 +44,13 @@ describe('LibraryPage', () => {
 
     // Clear search and test "Hide empty" + "Show archived"
     await user.clear(searchBox);
+    expect(await screen.findByRole('link', { name: 'Main schedule' })).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Hide empty' }));
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent('nonEmpty=1');
-      // Harbor's Update 2 has 6 activities, Update 1 has 0
+      // Harbor's Update 2 has 6 activities, Riverside's Main schedule has 0
       expect(screen.getByRole('link', { name: 'Update 2' })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Update 1' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Main schedule' })).not.toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('checkbox', { name: 'Hide empty' }));

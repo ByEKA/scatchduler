@@ -1,7 +1,11 @@
 import { addDays, format, subDays } from 'date-fns';
 import type { Session } from '@/data/auth';
 import { scheduleDataPath } from '@/data/schedule-codec';
-import type { ScheduleDocument } from '@/data/schedule-types';
+import type {
+  ScheduleActivity,
+  ScheduleDocument,
+  ScheduleRelationship,
+} from '@/data/schedule-types';
 import type {
   BaselineFlag,
   Folder,
@@ -103,16 +107,20 @@ export interface SeedOptions {
 
 /**
  * Builds a realistic 6-activity `ScheduleDocument` for seeded materialized schedules (`UP-02`,
- * `LA-42` and 003's `BL-01`) so the editor opens directly with a working WBS, activities, links and
- * calendar. The `'baseline'` variant (Release 1 S5) has the same activities, WBS, links and
- * calendar with no progress: every activity not started, without actual dates, with its remaining
- * duration equal to its original duration and a duration % of 0. Neither variant is calculated.
+ * `LA-42`, and 003's `BL-01` and `UP-01`) so the editor opens directly with a working WBS,
+ * activities, links and calendar. The `'baseline'` variant (Release 1 S5) has the same activities,
+ * WBS, links and calendar with no progress: every activity not started, without actual dates, with
+ * its remaining duration equal to its original duration and a duration % of 0. The `'update1'`
+ * variant (Release 2 §5.2) is Update 1's own document: the `'update'` document with less progress
+ * on A1010, other durations for A1020 and A1030, and A1010 → A1030 as FS without lag, so the
+ * Dashboard has a period from UP-01 to UP-02 to analyse. No variant is calculated.
  */
 export function makeSeedScheduleDocument(
   statusDate: ISODate | null,
-  options: { variant?: 'update' | 'baseline' } = {},
+  options: { variant?: 'update' | 'baseline' | 'update1' } = {},
 ): ScheduleDocument {
   const update = makeSeedUpdateDocument(statusDate);
+  if (options.variant === 'update1') return makeSeedUpdate1Document(update);
   if (options.variant !== 'baseline') return update;
   return {
     ...update,
@@ -125,6 +133,46 @@ export function makeSeedScheduleDocument(
       percent: { duration: 0, physical: null, type: 'duration' },
     })),
     computed: null,
+  };
+}
+
+/**
+ * The seed document a seeded schedule stores: a baseline the unprogressed `'baseline'` variant
+ * (Release 1 S5), Update 1 its own `'update1'` variant (Release 2 §5.2), any other the `'update'`
+ * document. The mock store and the Supabase seed loader both choose with it.
+ */
+export function seedDocumentVariant(
+  schedule: Pick<Schedule, 'baseline' | 'updateNumber'>,
+): 'update' | 'baseline' | 'update1' {
+  if (schedule.baseline !== 'none') return 'baseline';
+  return schedule.updateNumber === 1 ? 'update1' : 'update';
+}
+
+/** The `'update1'` variant: `update` with the changes of Release 2 §5.2 (plan Task 1). */
+function makeSeedUpdate1Document(update: ScheduleDocument): ScheduleDocument {
+  return {
+    ...update,
+    activities: update.activities.map((activity): ScheduleActivity => {
+      switch (activity.code) {
+        case 'A1010':
+          return {
+            ...activity,
+            remainingDuration: 960,
+            percent: { ...activity.percent, duration: 33.3 },
+          };
+        case 'A1020':
+          return { ...activity, originalDuration: 960, remainingDuration: 960 };
+        case 'A1030':
+          return { ...activity, originalDuration: 1440, remainingDuration: 1440 };
+        default:
+          return activity;
+      }
+    }),
+    relationships: update.relationships.map((relationship): ScheduleRelationship =>
+      relationship.id === 'rel:00002'
+        ? { ...relationship, type: 'FS', lagMinutes: 0 }
+        : relationship,
+    ),
   };
 }
 
@@ -469,7 +517,7 @@ const DEFAULT_PROJECTS: SeedProject[] = [
     coordinates: [38.4192, 27.1287],
     schedules: [
       seedSchedule('Baseline', 'BL-01', 60, { baseline: 'primary', seededSnapshot: true }),
-      seedSchedule('Update 1', 'UP-01', 30, { updateNumber: 1 }),
+      seedSchedule('Update 1', 'UP-01', 30, { updateNumber: 1, seededSnapshot: true }),
       seedSchedule('Update 2', 'UP-02', 7, {
         isCurrent: true,
         updateNumber: 2,

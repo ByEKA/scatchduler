@@ -3,7 +3,7 @@
 // start from the same data as the mock. Runs with the secret key (service role), which bypasses
 // RLS; it never runs in the app.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { makeSeedScheduleDocument, seed } from '@/data/mock/seed';
+import { makeSeedScheduleDocument, seed, seedDocumentVariant } from '@/data/mock/seed';
 import {
   encodeScheduleDocument,
   SCHEDULE_DATA_BUCKET,
@@ -221,8 +221,10 @@ export async function loadSeed(
   // The insert trigger makes a project's first schedule current (R1) and ignores `is_current`, so
   // each project's current schedule goes in first, in a statement of its own. The admin client
   // skips the user guards; R5 and R6 hold for it too, and the seed already follows them.
-  // Upload seeded materialized snapshots into schedule-data (using the real workspace id). A seeded
-  // baseline gets the unprogressed variant of the seed document, as in the mock store (Release 1 S5).
+  // Upload seeded materialized snapshots into schedule-data (using the real workspace id). Each
+  // seeded schedule gets its variant of the seed document as in the mock store
+  // (`seedDocumentVariant`): a baseline the unprogressed one (Release 1 S5), Update 1 its own
+  // (Release 2 §5.2).
   const projectWorkspace = new Map(db.projects.map((p) => [p.id, workspaceId(p.workspaceId)]));
   const uploadedPaths = new Map<ID, string>();
   for (const s of db.schedules) {
@@ -230,9 +232,7 @@ export async function loadSeed(
     const wsId = projectWorkspace.get(s.projectId)!;
     const path = scheduleDataPath(wsId, s.projectId, s.id);
     const blob = await encodeScheduleDocument(
-      makeSeedScheduleDocument(s.statusDate, {
-        variant: s.baseline !== 'none' ? 'baseline' : 'update',
-      }),
+      makeSeedScheduleDocument(s.statusDate, { variant: seedDocumentVariant(s) }),
     );
     check(
       await admin.storage

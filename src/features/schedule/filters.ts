@@ -1,4 +1,4 @@
-import { activityDisplayDates } from '@/data/schedule-dates';
+import { activityDisplayDates, activityFloat } from '@/data/schedule-dates';
 import type {
   ComputedScheduleSummary,
   ComputedWbsRollup,
@@ -6,7 +6,7 @@ import type {
   ScheduleComparison,
   ScheduleDocument,
 } from '@/data/schedule-types';
-import { activityFloat, buildVisibleRows, type VisibleRow } from '@/features/schedule/rows';
+import { buildVisibleRows, type VisibleRow } from '@/features/schedule/rows';
 import { wallClockToCivilMinutes } from '@/lib/civil-date';
 
 /** The Filter menu's checkboxes (Release 1 spec §4.7 R23). */

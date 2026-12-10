@@ -120,7 +120,7 @@ describe('ScheduleDetailsDialog', () => {
       expect.stringContaining(hint),
     );
     withData.unmount();
-    await openDetails('003', 'UP-01');
+    await openDetails('001', 'MS-01');
     expect(screen.getByLabelText('Status date')).not.toHaveAccessibleDescription(
       expect.stringContaining(hint),
     );

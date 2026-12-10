@@ -1,6 +1,5 @@
-import { activityDisplayDates } from '@/data/schedule-dates';
+import { activityDisplayDates, activityFloat } from '@/data/schedule-dates';
 import type {
-  ComputedActivityResult,
   ActivityStatus,
   ActivityType,
   ComputedScheduleSummary,
@@ -65,35 +64,6 @@ function compareByOrderAndCode(
 ): number {
   if (a.order !== b.order) return a.order - b.order;
   return a.code.localeCompare(b.code);
-}
-
-/**
- * An activity's total float and criticality as the grid shows them: the solve's results when
- * there are any for it, else the imported total float against the schedule's thresholds (D11: a
- * completed activity is never critical or near-critical). The R23 filters use the same rule.
- */
-export function activityFloat(
-  document: ScheduleDocument,
-  computed: ComputedActivityResult | undefined,
-  act: ScheduleActivity,
-): { totalFloat: number | null; isCritical: boolean; isNearCritical: boolean } {
-  if (computed !== undefined) {
-    return {
-      totalFloat: computed.totalFloat,
-      isCritical: computed.isCritical,
-      isNearCritical: computed.isNearCritical,
-    };
-  }
-  const totalFloat = act.sourceDates?.totalFloat ?? null;
-  const completed = act.status === 'completed';
-  const isCritical =
-    !completed && totalFloat !== null && totalFloat <= document.settings.criticalThresholdMinutes;
-  const isNearCritical =
-    !completed &&
-    !isCritical &&
-    totalFloat !== null &&
-    totalFloat <= document.settings.nearCriticalThresholdMinutes;
-  return { totalFloat, isCritical, isNearCritical };
 }
 
 /**
