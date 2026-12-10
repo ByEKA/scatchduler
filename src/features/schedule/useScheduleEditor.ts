@@ -43,6 +43,7 @@ export interface ScheduleEditorState {
   rollups: Record<string, ComputedWbsRollup>;
   mode: 'view' | 'edit';
   dirty: boolean;
+  /** The dates need calculating: edited since the last calculation, or saved that way (R35). */
   stale: boolean;
   /** Someone else saved since this document was loaded or saved (R5); the lock was given back. */
   revisionConflict: boolean;
@@ -170,7 +171,9 @@ export function useScheduleEditor({
   const [dataRevision, setDataRevision] = useState<number>(initialRevision);
   const [mode, setMode] = useState<'view' | 'edit'>('view');
   const [dirty, setDirty] = useState(false);
-  const [stale, setStale] = useState(false);
+  // R35: a document saved while its dates needed calculating opens needing calculation. Opening
+  // never calculates, even with Auto-calculate on.
+  const [stale, setStale] = useState(initialDocument.computed?.savedStale === true);
   const [revisionConflict, setRevisionConflict] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [cycleError, setCycleError] = useState<SolverError | null>(null);
@@ -191,7 +194,7 @@ export function useScheduleEditor({
   const historyRef = useRef<EditHistory>(history);
   const modeRef = useRef<'view' | 'edit'>('view');
   const dirtyRef = useRef(false);
-  const staleRef = useRef(false);
+  const staleRef = useRef(initialDocument.computed?.savedStale === true);
   const enteringRef = useRef(false);
   const savingRef = useRef(false);
   const rollupSeqRef = useRef(0);
@@ -463,10 +466,17 @@ export function useScheduleEditor({
     const discardSeq = discardSeqRef.current;
     // Discarded, or the page left, while this save ran: the user dropped these edits.
     const abandoned = () => !mountedRef.current || discardSeqRef.current !== discardSeq;
-    // The document each attempt sends: edits or a calculation that land while it runs stay unsaved.
-    let sent = docRef.current;
+    // The document each attempt starts from: edits or a calculation that land while it runs stay
+    // unsaved. While the dates need calculating, it sends a copy whose summary carries the marker
+    // (R35); a document never calculated has no summary to mark.
+    let base = docRef.current;
+    let sent = base;
     const attempt = () => {
-      sent = docRef.current;
+      base = docRef.current;
+      sent =
+        staleRef.current && base.computed !== null
+          ? { ...base, computed: { ...base.computed, savedStale: true } }
+          : base;
       return saveScheduleAsync({
         scheduleId: schedule.id,
         expectedRevision: revisionRef.current,
@@ -489,18 +499,24 @@ export function useScheduleEditor({
       if (!mountedRef.current) return true;
       revisionRef.current = saved.dataRevision;
       savedDocRef.current = sent;
+      // Clean while the editor holds the document this attempt started from: the marked copy is
+      // only what was stored (R35).
+      let clean = base;
       if (discardSeqRef.current !== discardSeq && !dirtyRef.current) {
         // The server stored `sent` before the Discard reached it: show what is stored, not the
-        // older baseline, so View mode is clean and a later Save starts from this revision.
+        // older baseline, so View mode is clean and a later Save starts from this revision. As
+        // after a Discard, it needs calculating when it was saved that way (R35).
+        const sentStale = sent.computed?.savedStale === true;
         docRef.current = sent;
         summaryRef.current = sent.computed;
-        staleRef.current = false;
+        staleRef.current = sentStale;
         setDocument(sent);
         setSummary(sent.computed);
-        setStale(false);
+        setStale(sentStale);
         void refreshRollups(sent, sent.computed);
+        clean = sent;
       }
-      const stillDirty = docRef.current !== sent;
+      const stillDirty = docRef.current !== clean;
       historyRef.current = emptyHistory();
       dirtyRef.current = stillDirty;
       setDataRevision(saved.dataRevision);
@@ -537,16 +553,18 @@ export function useScheduleEditor({
     editSeqRef.current += 1;
     discardSeqRef.current += 1;
     const baseline = savedDocRef.current;
+    // The saved document needs calculating when it was saved that way (R35).
+    const baselineStale = baseline.computed?.savedStale === true;
     docRef.current = baseline;
     summaryRef.current = baseline.computed;
     historyRef.current = emptyHistory();
     dirtyRef.current = false;
-    staleRef.current = false;
+    staleRef.current = baselineStale;
     setDocument(baseline);
     setSummary(baseline.computed);
     setHistory(historyRef.current);
     setDirty(false);
-    setStale(false);
+    setStale(baselineStale);
     setCycleError(null);
     setDrivingPath(null);
     setMovedStatusDate(null);

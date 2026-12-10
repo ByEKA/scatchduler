@@ -238,6 +238,8 @@ export interface ComputedScheduleSummary {
   statusDate?: WallClock | null;
   /** Every activity except WBS summaries rolled up to the project (R30); `null` without activities. */
   projectRollup?: ComputedWbsRollup | null;
+  /** Saved while the dates needed calculating (Release 2 R35); a solve never sets it. */
+  savedStale?: true;
 }
 
 export interface ScheduleDocument {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataLayerProvider } from '@/data/DataLayerProvider';
 import { RepositoryError } from '@/data/errors';
 import type { SolveResult } from '@/data/schedule-types';
+import type { Schedule } from '@/data/types';
 import * as engineClient from '@/engine/client';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 import { useScheduleEditor } from '@/features/schedule/useScheduleEditor';
@@ -54,6 +55,45 @@ function chainDocument(autoCalculate: boolean) {
       makeRelationship({ id: 'r1', predecessorId: 'a1', successorId: 'a2', type: 'FS' }),
     ],
   });
+}
+
+/**
+ * Stores `chainDocument` calculated, then with a1 lengthened to 15 d and saved without
+ * calculating, so the stored summary carries the saved-before-calculating marker (R35).
+ */
+async function storeSavedStaleDocument(dataLayer: TestDataLayer, schedule: Schedule) {
+  const { result, unmount } = renderHook(
+    () =>
+      useScheduleEditor({
+        schedule,
+        initialDocument: chainDocument(false),
+        initialRevision: schedule.dataRevision,
+      }),
+    { wrapper: makeWrapper(dataLayer) },
+  );
+  await act(async () => {
+    expect(await result.current.enterEdit()).toBe(true);
+  });
+  await act(async () => {
+    expect((await result.current.calculate()).ok).toBe(true);
+  });
+  act(() => {
+    result.current.dispatch({
+      type: 'updateActivity',
+      activityId: 'a1',
+      changes: { originalDuration: 7200, remainingDuration: 7200 },
+    });
+  });
+  await act(async () => {
+    expect(await result.current.save()).toBe(true);
+  });
+  await act(async () => {
+    await result.current.discard();
+  });
+  unmount();
+  const stored = await dataLayer.repository.getScheduleDocument(schedule.id);
+  expect(stored.document!.computed?.savedStale).toBe(true);
+  return { document: stored.document!, dataRevision: stored.dataRevision };
 }
 
 afterEach(() => {
@@ -1024,5 +1064,302 @@ describe('useScheduleEditor', () => {
     });
     expect(result.current.document.settings.statusDate).toBe('2026-02-02T08:00');
     expect(result.current.canUndo).toBe(true);
+  });
+
+  it('stores the saved-before-calculating marker and reopens as needing calculation (R35)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const { result, unmount } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(false),
+          initialRevision: schedule.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    const lengthen = (minutes: number) =>
+      act(() => {
+        result.current.dispatch({
+          type: 'updateActivity',
+          activityId: 'a1',
+          changes: { originalDuration: minutes, remainingDuration: minutes },
+        });
+      });
+
+    // Calculated, then saved: no marker.
+    lengthen(4800);
+    await act(async () => {
+      expect((await result.current.calculate()).ok).toBe(true);
+    });
+    await act(async () => {
+      expect(await result.current.save()).toBe(true);
+    });
+    let stored = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(stored.document!.computed?.savedStale).toBeUndefined();
+
+    // Edited and saved without calculating: the marker is stored, and the editor stays clean.
+    lengthen(7200);
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.save()).toBe(true);
+    });
+    expect(result.current.dirty).toBe(false);
+    stored = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(stored.document!.computed?.savedStale).toBe(true);
+    await act(async () => {
+      await result.current.discard();
+    });
+    expect(result.current.stale).toBe(true);
+    unmount();
+
+    // Reopened: needs calculating, and nothing calculates on open, even with Auto-calculate on.
+    const engine = engineClient.createEngineClient({ createWorker: () => null });
+    const solveSpy = vi.spyOn(engine, 'solve');
+    vi.spyOn(engineClient, 'createEngineClient').mockReturnValue(engine);
+    const reopenedDocument = {
+      ...stored.document!,
+      settings: { ...stored.document!.settings, autoCalculate: true },
+    };
+    const reopened = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: reopenedDocument,
+          initialRevision: stored.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await waitFor(() => expect(reopened.result.current.rollups.w1?.activityCount).toBe(2));
+    expect(reopened.result.current.stale).toBe(true);
+    expect(solveSpy).not.toHaveBeenCalled();
+  });
+
+  it('stores no marker on a document that was never calculated (R35)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(false),
+          initialRevision: schedule.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 4800, remainingDuration: 4800 },
+      });
+    });
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.save()).toBe(true);
+    });
+    expect(result.current.dirty).toBe(false);
+    const stored = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(stored.document!.computed).toBeNull();
+    await act(async () => {
+      await result.current.discard();
+    });
+    expect(result.current.document.computed).toBeNull();
+  });
+
+  it('keeps needing calculation when a reopened marked document takes an edit that keeps the dates (R35)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const stored = await storeSavedStaleDocument(dataLayer, schedule);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: stored.document,
+          initialRevision: stored.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Renamed' },
+      });
+    });
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.save()).toBe(true);
+    });
+    expect(result.current.stale).toBe(true);
+    expect(result.current.dirty).toBe(false);
+    const again = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(again.document!.activities.find((a) => a.id === 'a1')!.name).toBe('Renamed');
+    expect(again.document!.computed?.savedStale).toBe(true);
+  });
+
+  it('keeps needing calculation after Discard returns to a marked save (R35)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const stored = await storeSavedStaleDocument(dataLayer, schedule);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: stored.document,
+          initialRevision: stored.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    const rename = (name: string) =>
+      act(() => {
+        result.current.dispatch({ type: 'updateActivity', activityId: 'a1', changes: { name } });
+      });
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    rename('Discarded');
+    await act(async () => {
+      await result.current.discard();
+    });
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    // An edit that keeps the dates must not clear the restored "needs calculating" state.
+    rename('Kept');
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.save()).toBe(true);
+    });
+    const again = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(again.document!.computed?.savedStale).toBe(true);
+  });
+
+  it('drops the marker when a reopened marked document is calculated (R35)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const stored = await storeSavedStaleDocument(dataLayer, schedule);
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: stored.document,
+          initialRevision: stored.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    expect(result.current.stale).toBe(true);
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    await act(async () => {
+      expect((await result.current.calculate()).ok).toBe(true);
+    });
+    expect(result.current.stale).toBe(false);
+    expect(result.current.summary?.savedStale).toBeUndefined();
+    expect(result.current.document.computed?.savedStale).toBeUndefined();
+    await act(async () => {
+      expect(await result.current.save()).toBe(true);
+    });
+    const again = await dataLayer.repository.getScheduleDocument(schedule.id);
+    expect(again.document!.computed).not.toBeNull();
+    expect(again.document!.computed?.savedStale).toBeUndefined();
+  });
+
+  it('needs calculating and stays clean when Discard lands while a stale save is on its way (R35)', async () => {
+    const dataLayer = createTestDataLayer();
+    const schedule = await upTwo(dataLayer);
+    const repository = dataLayer.repository;
+    const realSave = repository.saveScheduleDocument.bind(repository);
+    let openGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let markCommitted!: () => void;
+    const committed = new Promise<void>((resolve) => {
+      markCommitted = resolve;
+    });
+    // The server commits at once; only the answer waits.
+    vi.spyOn(repository, 'saveScheduleDocument').mockImplementationOnce(async (input) => {
+      const answer = await realSave(input);
+      markCommitted();
+      await gate;
+      return answer;
+    });
+    const { result } = renderHook(
+      () =>
+        useScheduleEditor({
+          schedule,
+          initialDocument: chainDocument(false),
+          initialRevision: schedule.dataRevision,
+        }),
+      { wrapper: makeWrapper(dataLayer) },
+    );
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    await act(async () => {
+      expect((await result.current.calculate()).ok).toBe(true);
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { originalDuration: 7200, remainingDuration: 7200 },
+      });
+    });
+    expect(result.current.stale).toBe(true);
+
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = result.current.save();
+    });
+    await act(async () => {
+      await committed;
+    });
+    await act(async () => {
+      await result.current.discard();
+    });
+    let saved = false;
+    await act(async () => {
+      openGate();
+      saved = await saving;
+    });
+
+    expect(saved).toBe(true);
+    expect(result.current.mode).toBe('view');
+    expect(result.current.document.activities.find((a) => a.id === 'a1')!.originalDuration).toBe(
+      7200,
+    );
+    expect(result.current.document.computed?.savedStale).toBe(true);
+    expect(result.current.stale).toBe(true);
+    expect(result.current.dirty).toBe(false);
+    const stored = await repository.getScheduleDocument(schedule.id);
+    expect(stored.document!.computed?.savedStale).toBe(true);
+
+    // The editor's own "needs calculating" state follows the shown document: an edit that keeps
+    // the dates doesn't clear it.
+    await act(async () => {
+      expect(await result.current.enterEdit()).toBe(true);
+    });
+    act(() => {
+      result.current.dispatch({
+        type: 'updateActivity',
+        activityId: 'a1',
+        changes: { name: 'Renamed after the overtaken save' },
+      });
+    });
+    expect(result.current.stale).toBe(true);
   });
 });
