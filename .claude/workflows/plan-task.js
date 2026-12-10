@@ -1,11 +1,12 @@
 export const meta = {
   name: 'plan-task',
   description: 'Run one plan task: TDD implementer, then spec and quality review with fix loops',
-  whenToUse: 'Executing one task of a docs/superpowers/plans plan. args: task, title, lines, commit, notes, root; for Phase 2 also plan, spec, headLines, rulesLines, tableLines (see docs/HANDOFF.md)',
+  whenToUse: 'Executing one task of a docs/superpowers/plans plan. args: task, title, lines, commit, notes, root, trailer; also plan, spec, headLines, rulesLines, tableLines; optional startAt, resumeCommit, skipStrength (see docs/HANDOFF.md)',
   phases: [
     { title: 'Implement', detail: 'fresh implementer: failing test, code, checks, commit' },
     { title: 'Spec review', detail: 'independent check against the plan task and the spec' },
     { title: 'Quality review', detail: 'bugs, project rules, review focus' },
+    { title: 'Test strength', detail: 'targeted mutations of the task rules must fail its tests' },
   ],
 }
 
@@ -89,6 +90,59 @@ ${JSON.stringify(findings, null, 2)}
 
 Then run \`npm run format\` (if the script exists) and \`npm run check\` (plus the task's other commands, e.g. build) until they pass, and commit the changes as a new commit (\`git add -A && git commit -F <file>\`) with the subject "fixup! ${t.commit}". Its plain-text body says what was fixed, then, under a line "Task commit body:", the lines to add to or change in the task commit's body (deviations from the plan only; write "none" if there are none), and ends with "${TRAILER}" after a blank line. Don't amend, rebase, reset or squash: the controller squashes the fixup commits into the task's commit after the reviews. Confirm \`git status --short\` is empty. If a finding can only be resolved by changing the spec, don't change anything for it; put the question in needsOwner.`
 
+const mutationPrompt = (round, previous) => `You are the test-strength checker for Task ${t.task} ("${t.title}") of the plan. Your job: show whether the task's tests would catch plausible bugs in the code the task wrote. You change files only temporarily and restore every one.
+
+${CONTEXT}
+
+Read CLAUDE.md, plan lines ${RULES_LINES} and the Task ${t.task} text (plan lines ${t.lines}), plus the spec sections it lists. Find the task's commit (subject "${t.commit}") and any "fixup! ${t.commit}" commits above it (\`git log --oneline -8\`), and list the implementation files they changed: \`git diff --name-only <task commit>^ HEAD\`, test files excluded.
+
+Then, one mutation at a time:
+1. Pick 6 to 10 mutations, each a plausible bug against a distinct rule that the task's Interfaces, Pins or named spec rules fix. Kinds: a comparison flipped (< versus <=), a boundary or cap moved by one, a sign or unit wrong, a sort order or tie-break changed, a filter condition dropped, a fallback branch ignored, a field read from the wrong source, and pinned copy changed (only where a test pins it). Don't pick mutations that leave behaviour unchanged.
+2. Apply it with a minimal edit to one implementation file, never a test file. Confirm \`git diff --stat\` shows the change.
+3. Run the narrowest vitest command that covers the rule (\`npx vitest run <test files> --maxWorkers=3\`). Don't run Playwright; it is too slow for this. Record "killed" if a test fails and "survived" if all pass. If the edit doesn't compile into a runnable test, record "not_applied".
+4. Restore at once with \`git checkout -- <file>\` and confirm \`git diff --quiet\` before the next mutation.
+
+Never commit, stash, reset or rebase. At the end \`git status --short\` must be empty; set restored to true only if it is. For each survivor, write under suggestedTest a test that would kill it: its name and assertions, in the style of the plan's tests.${round > 1 ? `\n\nThis is round ${round}. Tests were added for these survivors:\n${previous}\nApply each of those mutations again and confirm it is now killed. Add up to 4 new mutations of other rules.` : ''}
+
+Return the structured result. In evidence, give the final \`git status --short\` output and, for each mutation, the decisive test-run line.`
+
+const strengthFixPrompt = (survivors) => `You are adding tests for Task ${t.task} ("${t.title}") of the plan. The mutations below changed the task's code and every test still passed, so the tests don't pin these rules.
+
+${CONTEXT}
+
+Read CLAUDE.md, plan lines ${RULES_LINES} and the Task ${t.task} text (plan lines ${t.lines}), plus the spec sections it lists. For each survivor, add the narrowest test that fails under the mutation and passes on the current code. Put it in the task's own test files, named for the rule it pins. Don't change the plan's existing tests. Before you commit, apply each mutation once yourself, see the new test fail, and restore the file with \`git checkout -- <file>\`.
+
+Don't change implementation code, with one exception: a survivor shows the code breaks a rule of the plan or spec. Then fix the code, and record it under fixed as "bug: ...". If a survivor's mutation doesn't actually break any rule of the plan or spec (it is equivalent, or the behaviour is unspecified), don't test it; explain under rejected.
+
+Survivors:
+${JSON.stringify(survivors, null, 2)}
+
+Then run \`npm run format\` and \`npm run check\` until they pass, and commit as a new commit (\`git add -A && git commit -F <file>\`) with the subject "fixup! ${t.commit}". Its plain-text body says which rules the new tests pin, then, under a line "Task commit body:", the lines to add to the task commit's body ("none" if there are none), and ends with "${TRAILER}" after a blank line. Don't amend, rebase, reset or squash. Confirm \`git status --short\` is empty.`
+
+const MUTATION = {
+  type: 'object',
+  properties: {
+    mutations: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          file: { type: 'string' },
+          change: { type: 'string' },
+          rule: { type: 'string' },
+          testsRun: { type: 'string' },
+          outcome: { type: 'string', enum: ['killed', 'survived', 'not_applied'] },
+          suggestedTest: { type: 'string' },
+        },
+        required: ['file', 'change', 'rule', 'outcome'],
+      },
+    },
+    restored: { type: 'boolean' },
+    evidence: { type: 'string' },
+  },
+  required: ['mutations', 'restored', 'evidence'],
+}
+
 const IMPL = {
   type: 'object',
   properties: {
@@ -164,6 +218,35 @@ async function reviewLoop(kind, phaseTitle, promptFn, blocking) {
   return { ok: false, reason: 'loop exhausted', rounds }
 }
 
+async function strengthLoop() {
+  const runs = []
+  let previous = ''
+  for (let round = 1; round <= 2; round += 1) {
+    const result = await agent(mutationPrompt(round, previous), { label: `mutation check ${round} (task ${t.task})`, phase: 'Test strength', schema: MUTATION })
+    if (!result) return { ok: false, reason: 'mutation checker failed', runs }
+    runs.push(result)
+    if (!result.restored) return { ok: false, reason: 'working tree not restored after the mutations', runs }
+    const survivors = result.mutations.filter((m) => m.outcome === 'survived')
+    if (!survivors.length) return { ok: true, runs }
+    if (round === 2) return { ok: false, reason: 'mutations still survive after one round of new tests', survivors, runs }
+    log(`Task ${t.task}: ${survivors.length} surviving mutation(s), adding tests`)
+    const fix = await agent(strengthFixPrompt(survivors), { label: `add tests (task ${t.task})`, phase: 'Test strength', schema: FIX })
+    fixes.push(fix)
+    if (!fix) return { ok: false, reason: 'test writer failed', runs }
+    if (fix.needsOwner) return { ok: false, reason: 'owner decision needed', owner: [fix.needsOwner], runs }
+    previous = JSON.stringify({ survivors, writer: fix }, null, 2)
+  }
+  return { ok: false, reason: 'loop exhausted', runs }
+}
+
+const summarizeStrength = (loop) => loop && {
+  ok: loop.ok,
+  reason: loop.reason,
+  rounds: loop.runs ? loop.runs.length : 0,
+  owner: loop.owner,
+  mutationsByRound: (loop.runs || []).map((r) => r.mutations.map((m) => `[${m.outcome}] ${m.file}: ${m.change} (rule: ${m.rule})`)),
+}
+
 const brief = (f) => `[${f.severity}${f.ownerDecision ? ', owner' : ''}] ${f.file || ''}${f.line ? ':' + f.line : ''} ${f.issue}${f.requirement ? ' | req: ' + f.requirement : ''}`
 const summarize = (loop) => loop && {
   ok: loop.ok,
@@ -172,7 +255,7 @@ const summarize = (loop) => loop && {
   owner: loop.owner,
   findingsByRound: (loop.rounds || []).map((r) => r.findings.map(brief)),
 }
-const report = (outcome, spec, quality) => ({
+const report = (outcome, spec, quality, strength) => ({
   task: t.task,
   outcome,
   commit: impl && impl.commitSha,
@@ -183,6 +266,7 @@ const report = (outcome, spec, quality) => ({
   evidence: impl && impl.evidence,
   spec: summarize(spec),
   quality: summarize(quality),
+  strength: summarizeStrength(strength),
   fixes: fixes.map((f) => f && { commitSha: f.commitSha, fixed: f.fixed, rejected: f.rejected, needsOwner: f.needsOwner }),
 })
 
@@ -209,4 +293,10 @@ if (t.startAt !== 'quality') {
 
 phase('Quality review')
 const quality = await reviewLoop('quality', 'Quality review', qualityPrompt, ['critical', 'important'])
-return report(quality.ok ? 'complete' : 'quality-review-stopped', spec, quality)
+if (!quality.ok) return report('quality-review-stopped', spec, quality, null)
+
+// t.skipStrength: true skips the mutation check (for docs-only tasks).
+if (t.skipStrength) return report('complete', spec, quality, null)
+phase('Test strength')
+const strength = await strengthLoop()
+return report(strength.ok ? 'complete' : 'complete-with-weak-tests', spec, quality, strength)
