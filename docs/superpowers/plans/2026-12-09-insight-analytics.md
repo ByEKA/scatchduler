@@ -2313,11 +2313,11 @@ const member = (name: string, code: string | null, statusDate: string | null) =>
 describe('analysis labels (R2–R4, R24)', () => {
   it('words the notices', () => {
     expect(noticeText({ kind: 'calculated_in_memory', name: 'Update 2' })).toBe(
-      'Update 2 was saved before its dates were calculated. The analysis calculates them in memory; open it, calculate and save to keep them.',
+      'Update 2 was saved before its dates were calculated. The analysis calculates them in memory; open it in Edit mode, calculate and save to keep them.',
     );
     expect(
       noticeText({ kind: 'status_date_moved', name: 'Update 2', from: '2026-01-05T08:00', to: '2026-01-12T08:00' }),
-    ).toBe("Update 2's dates were calculated with the status date 05.01.2026. Open it, calculate and save to analyse it at 12.01.2026.");
+    ).toBe("Update 2's dates were calculated with the status date 05.01.2026. Open it in Edit mode, calculate and save to analyse it at 12.01.2026.");
     expect(noticeText({ kind: 'no_status_date', name: 'Update 2' })).toBe(
       'Update 2 has no status date, so it has no point on the progress curve.',
     );

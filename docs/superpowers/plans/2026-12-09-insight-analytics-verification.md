@@ -57,6 +57,7 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
 | D18 | BEI counts early finishes and can exceed 1.00 | `progressCurves` (Task 6) | |
 | D19 | A change-count toggle lists every activity with that tag | The Delays tab (Task 11) | |
 | D20 | The update number decides membership: a numbered non-primary baseline stays in the series (from the Task 1 review) | `selectAnalysisSeries` (Task 1) | |
+| D21 | The R2 notices say "open it in Edit mode, calculate and save" (from the Task 2 review) | The Dashboard notices (Tasks 7, 9) | |
 
 ## Controller notes (decisions and follow-ups by task)
 
@@ -72,3 +73,8 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
     - the Library's link before Hide empty.
   - **Mutation check.** Seven deliberate mutations of the new rules were each caught.
   - **Follow-up for hand checks (goes into HANDOFF in Task 15).** A browser that stored the mock database before this commit keeps UP-01 without data, because the mock database version wasn't raised (Release 1 didn't raise it for BL-01 either). Run `window.__resetMockDb()` in the browser console before checking the Dashboard by hand. A local Supabase stack seeded earlier needs `npm run db:reset`.
+- Task 2 (28df88f):
+  - **Recovery.** A usage limit stopped the first run before it committed. The rerun kept the uncommitted work and finished it.
+  - **Test-strength stage.** Its first run found five surviving mutations; the tests it added catch them. Its second round found two more in the editor's internal state after Discard, and after a save that Discard overtook. The controller added two tests for those, and all twelve mutations are now caught.
+  - **D21.** The review noted that Calculate in View mode doesn't make the schedule unsaved, so the R2 notices now say "open it in Edit mode, calculate and save". This is recorded as spec D21; the plan's copy is updated.
+  - **Untested branch.** A Discard that overtakes a stale save restores the state from the stored marker. A test now covers it.
