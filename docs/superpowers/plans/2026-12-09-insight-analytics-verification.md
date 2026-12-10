@@ -1,0 +1,62 @@
+# Release 2 — Verification notes
+
+Plan: `docs/superpowers/plans/2026-12-09-insight-analytics.md` · Spec: `docs/superpowers/specs/2026-12-09-insight-analytics-design.md`
+
+The controller created this file with the plan on 2026-12-10. Task 15 completes it. It holds:
+
+- the results of the final run (S1–S6);
+- the manual checks left for the owner (V1–V4);
+- the decisions D3–D19 for the owner to check;
+- the plan's own calls, listed under "Calls this plan makes" in the plan.
+
+The controller notes at the end are kept as the tasks run.
+
+## Success criteria (S1–S6): final run
+
+Task 15 fills this table.
+
+| # | Criterion | Command | Result |
+|---|---|---|---|
+| S1 | Typecheck, lint, unit tests, contrast, engine suite in 4 time zones | `npm run check` | |
+| S2 | Engine analysis unit and property tests in the 4 engine time zones | `npm run test:engine:tz` | |
+| S3 | Chart modules draw headless through a recording `Draw2D`; the pure-module lint rule covers them | `npm run check` | |
+| S4 | Mock e2e on "003 Harbor Logistics Hub": Overview, Delays, Critical path, Progress and a 4-page PDF | `npm run test:e2e` (`e2e/analytics.spec.ts`) | |
+| S5 | Supabase e2e: a saved new update joins the series | `npm run test:e2e:supabase` | |
+| S6 | `jspdf` stays out of the entry chunk and both workers | `npm run build && npm run check:workers` | |
+
+## Manual checks for the owner (V1–V4)
+
+| # | Check | Date | Result |
+|---|---|---|---|
+| V1 | On a real project with at least 3 imported P6 updates, the finish trend matches each update's finish in P6 | | |
+| V2 | On one real period, the split into progress and plan changes looks plausible | | |
+| V3 | The Dashboard is ready in under 10 s for 12 updates of about 2,000 activities on the owner's machine | | |
+| V4 | The A4 analysis PDF is readable and fit to send to a client | | |
+
+## Decisions for the owner to check (D3–D19)
+
+The spec's own calls (§9), made after the owner handed us the how (D2). Each row says where the decision shows in the app.
+
+| # | Decision | Where it shows | Owner |
+|---|---|---|---|
+| D3 | Delay analysis for managers, period by period; claim-grade methods stay a later module | The Delays tab (Task 11) | |
+| D4 | Computed in the browser from saved documents; no database change | The analysis hooks (Task 7) | |
+| D5 | Curves weighted by original duration | The Progress tab (Tasks 6, 13) | |
+| D6 | Our own charts on `Draw2D` | The chart core (Task 8) | |
+| D7 | The analyses live on the project Dashboard | `DashboardPage` (Task 9) | |
+| D8 | The series is the primary baseline plus the numbered updates | `selectAnalysisSeries` (Task 1) | |
+| D9 | Every figure reads shown values, as Compare does | `versionDigest` (Task 3) | |
+| D10 | Project-level days use one analysis calendar, the latest member's default | `analyzePeriod`, `finishMovements` (Task 4) | |
+| D11 | The split is a half-step estimated with our engine; plan changes are the remainder | `splitPeriod` (Task 5) | |
+| D12 | BEI is the only DCMA metric for now | `progressCurves` (Task 6) | |
+| D13 | The sentences are fixed templates | `buildInsights` (Task 10) | |
+| D14 | The analysis PDF is separate from the progress report | Export PDF on the Dashboard (Task 14) | |
+| D15 | Out-of-date calculated dates are never analysed; such a member is calculated in memory, with a notice | `prepareAnalysisMember` (Task 7) | |
+| D16 | Saving while the dates need calculating stores a marker | The schedule editor (Task 2) | |
+| D17 | The split inserts progress only | `buildHalfStep` (Task 5) | |
+| D18 | BEI counts early finishes and can exceed 1.00 | `progressCurves` (Task 6) | |
+| D19 | A change-count toggle lists every activity with that tag | The Delays tab (Task 11) | |
+
+## Controller notes (decisions and follow-ups by task)
+
+- Plan (2026-12-10): the plan makes 12 calls of its own; they are listed under "Calls this plan makes" and apply to every task.
