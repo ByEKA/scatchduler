@@ -37,7 +37,11 @@ function emptyAcc(): WbsAcc {
   };
 }
 
-function activityPercent(act: ScheduleActivity): number {
+/**
+ * An activity's % complete as the rollups weigh it (Release 2 R5): 100 when completed, 0 when not
+ * started, else its duration %, then its physical %, else 0, clamped to 0–100.
+ */
+export function activityRollupPercent(act: ScheduleActivity): number {
   if (act.status === 'completed') return 100;
   if (act.status === 'not_started') return 0;
   const raw = act.percent.duration ?? act.percent.physical ?? 0;
@@ -106,7 +110,7 @@ function accumulateActivity(acc: WbsAcc, act: ScheduleActivity, ctx: AccumulateC
   }
 
   const dur = Math.max(0, act.originalDuration);
-  const pct = activityPercent(act);
+  const pct = activityRollupPercent(act);
   if (dur > 0) {
     acc.totalDuration += dur;
     acc.weightedDone += dur * pct;

@@ -50,6 +50,11 @@ async function handle(request: EngineRequest): Promise<void> {
         scope.postMessage({ id, ok: true, op: 'compare', result });
         return;
       }
+      case 'versionDigest': {
+        const digest = await session.versionDigest(request.document);
+        scope.postMessage({ id, ok: true, op: 'versionDigest', digest });
+        return;
+      }
     }
   } catch (error) {
     scope.postMessage({ id, ok: false, message: messageOf(error) });

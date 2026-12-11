@@ -137,4 +137,13 @@ describe('engine client', () => {
     );
     client.dispose();
   });
+
+  it('digests a document in-thread (Release 2 §5.1)', async () => {
+    const client = createEngineClient({ createWorker: () => null });
+    const digest = await client.versionDigest(
+      makeDocument({ activities: [makeActivity({ id: 'a', code: 'A' })] }),
+    );
+    expect(digest.activities.map((a) => a.key)).toEqual(['a']);
+    client.dispose();
+  });
 });

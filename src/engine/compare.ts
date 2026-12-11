@@ -16,7 +16,7 @@ import { calendarResolver } from '@/engine/progress-update';
 import { toMinutes } from '@/engine/time';
 
 /** The key activities are matched by across schedules (R15, D9): the code, trimmed and lower-cased. */
-function codeKey(code: string): string {
+export function codeKey(code: string): string {
   return code.trim().toLowerCase();
 }
 
@@ -66,7 +66,7 @@ function variance(
 }
 
 /** The latest shown finish of the document's activities (R18); `null` when none has one. */
-function latestShownFinish(document: ScheduleDocument): WallClock | null {
+export function latestShownFinish(document: ScheduleDocument): WallClock | null {
   let latest: WallClock | null = null;
   let latestMinute = Number.NEGATIVE_INFINITY;
   for (const activity of document.activities) {

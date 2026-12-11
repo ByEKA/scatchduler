@@ -270,3 +270,70 @@ export interface DrivingPath {
 export const SCHEDULE_DOCUMENT_SCHEMA_VERSION = 1;
 export const MAX_SCHEDULE_ACTIVITIES = 50_000;
 export const MAX_SCHEDULE_RELATIONSHIPS = 150_000;
+
+// --- Insight analytics (Release 2) -----------------------------------------------------------
+// The types the Dashboard's analyses share (Release 2 spec §5.1).
+
+/**
+ * One activity of a version as the analyses read it (Release 2 R5, spec §5.1): the shown values,
+ * so the dashboard agrees with the grid. `key` is the code trimmed and lower-cased (`codeKey`).
+ */
+export interface DigestActivity {
+  /** The activity's id in this version (R28). */
+  id: string;
+  /** `codeKey(code)`: the code trimmed and lower-cased (R5). */
+  key: string;
+  code: string;
+  name: string;
+  type: ActivityType;
+  status: ActivityStatus;
+  /** The calendar resolved as the solve resolves it; `null` is the 24-hour calendar. */
+  calendarId: string | null;
+  calendarName: string | null;
+  elapsed: boolean;
+  /** The resolved calendar's hours per day; 24 when elapsed or without a calendar. */
+  hoursPerDay: number;
+  originalDuration: number;
+  remainingDuration: number;
+  /** 0–100, as the project rollup reads it (`activityRollupPercent`). */
+  percent: number;
+  actualStart: WallClock | null;
+  actualFinish: WallClock | null;
+  /** The shown dates (`activityDisplayDates`). */
+  start: WallClock | null;
+  finish: WallClock | null;
+  /** The shown late dates (`activityLateDates`). */
+  lateStart: WallClock | null;
+  lateFinish: WallClock | null;
+  /** The grid's float rule (`activityFloat`). */
+  totalFloat: number | null;
+  isCritical: boolean;
+  isNearCritical: boolean;
+  /**
+   * `${type}@${date ?? ''}` of the primary constraint, `|`, then the same for the secondary one
+   * (empty when absent); `null` when the activity has neither.
+   */
+  constraintKey: string | null;
+  /** Sorted `${codeKey(predecessor code)}:${type}:${lagMinutes}` strings. */
+  predecessorKeys: string[];
+}
+
+/**
+ * Everything the period and trend figures need from one version (Release 2 spec §5.1), so the full
+ * document can be dropped once the digest exists.
+ */
+export interface VersionDigest {
+  /** The document's `settings.statusDate` (R2). */
+  statusDate: WallClock | null;
+  /** The latest shown finish over every activity (Release 1 R18). */
+  forecastFinish: WallClock | null;
+  /** The project rollup's % complete. */
+  percentComplete: number | null;
+  calendars: ScheduleCalendar[];
+  /** The default calendar resolved as the solve resolves it (R6). */
+  defaultCalendar: ScheduleCalendar;
+  /** The first occurrence of each code key, WBS summaries left out, in document order. */
+  activities: DigestActivity[];
+  /** The code keys that appear more than once among the activities the digest covers. */
+  duplicateCodes: number;
+}

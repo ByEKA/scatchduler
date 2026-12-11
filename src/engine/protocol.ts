@@ -6,6 +6,7 @@ import type {
   ScheduleComparison,
   ScheduleDocument,
   SolveResult,
+  VersionDigest,
   WallClock,
 } from '@/data/schedule-types';
 import type { ISODate, ISODateTime } from '@/data/types';
@@ -35,7 +36,8 @@ export type EngineRequest =
       activityIds: readonly string[] | 'all';
       statusDate: WallClock;
     }
-  | { id: number; op: 'compare'; current: ScheduleDocument; other: ScheduleDocument };
+  | { id: number; op: 'compare'; current: ScheduleDocument; other: ScheduleDocument }
+  | { id: number; op: 'versionDigest'; document: ScheduleDocument };
 
 export type EngineResponse =
   | { id: number; ok: true; op: 'solve'; result: SolveResult }
@@ -43,6 +45,7 @@ export type EngineResponse =
   | { id: number; ok: true; op: 'traceDrivingPath'; path: DrivingPath }
   | { id: number; ok: true; op: 'progressAsPlanned'; result: ProgressAsPlannedResult }
   | { id: number; ok: true; op: 'compare'; result: ScheduleComparison }
+  | { id: number; ok: true; op: 'versionDigest'; digest: VersionDigest }
   | { id: number; ok: false; message: string };
 
 export interface EngineSession {
@@ -60,4 +63,6 @@ export interface EngineSession {
   ): Promise<ProgressAsPlannedResult>;
   /** Stateless: compares a schedule with another by activity code (R15–R18). */
   compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
+  /** Stateless: reduces a version to what the analyses need (Release 2 R5, §5.1). */
+  versionDigest(document: ScheduleDocument): Promise<VersionDigest>;
 }

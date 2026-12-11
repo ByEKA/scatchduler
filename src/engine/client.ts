@@ -6,6 +6,7 @@ import type {
   ScheduleComparison,
   ScheduleDocument,
   SolveResult,
+  VersionDigest,
   WallClock,
 } from '@/data/schedule-types';
 import type { ISODate, ISODateTime } from '@/data/types';
@@ -49,6 +50,7 @@ export interface EngineClient {
     statusDate: WallClock,
   ): Promise<ProgressAsPlannedResult>;
   compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
+  versionDigest(document: ScheduleDocument): Promise<VersionDigest>;
   cancel(): void;
   dispose(): void;
 }
@@ -110,6 +112,8 @@ function runInThread(session: EngineSession, request: Outgoing): Promise<unknown
       return session.progressAsPlanned(request.document, request.activityIds, request.statusDate);
     case 'compare':
       return session.compare(request.current, request.other);
+    case 'versionDigest':
+      return session.versionDigest(request.document);
   }
 }
 
@@ -125,6 +129,8 @@ function extractWorkerResult(response: Extract<EngineResponse, { ok: true }>): u
       return response.result;
     case 'compare':
       return response.result;
+    case 'versionDigest':
+      return response.digest;
   }
 }
 
@@ -273,6 +279,9 @@ export function createEngineClient(
     },
     async compare(current, other) {
       return (await send({ op: 'compare', current, other })) as ScheduleComparison;
+    },
+    async versionDigest(document) {
+      return (await send({ op: 'versionDigest', document })) as VersionDigest;
     },
     cancel() {
       close('cancelled');

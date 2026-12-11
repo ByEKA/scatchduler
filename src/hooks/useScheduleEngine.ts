@@ -7,6 +7,7 @@ import type {
   ScheduleComparison,
   ScheduleDocument,
   SolveResult,
+  VersionDigest,
   WallClock,
 } from '@/data/schedule-types';
 import { createEngineClient, type EngineClient } from '@/engine/client';
@@ -29,6 +30,7 @@ export function useScheduleEngine(): {
     statusDate: WallClock,
   ): Promise<ProgressAsPlannedResult>;
   compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
+  versionDigest(document: ScheduleDocument): Promise<VersionDigest>;
   isCalculating: boolean;
 } {
   const clientRef = useRef<EngineClient | null>(null);
@@ -100,12 +102,20 @@ export function useScheduleEngine(): {
     [getClient],
   );
 
+  const versionDigest = useCallback(
+    async (document: ScheduleDocument): Promise<VersionDigest> => {
+      return getClient().versionDigest(document);
+    },
+    [getClient],
+  );
+
   return {
     solve,
     rollup,
     traceDrivingPath,
     progressAsPlanned,
     compare,
+    versionDigest,
     isCalculating,
   };
 }
