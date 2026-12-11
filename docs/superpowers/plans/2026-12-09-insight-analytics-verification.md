@@ -78,3 +78,19 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
   - **Test-strength stage.** Its first run found five surviving mutations; the tests it added catch them. Its second round found two more in the editor's internal state after Discard, and after a save that Discard overtook. The controller added two tests for those, and all twelve mutations are now caught.
   - **D21.** The review noted that Calculate in View mode doesn't make the schedule unsaved, so the R2 notices now say "open it in Edit mode, calculate and save". This is recorded as spec D21; the plan's copy is updated.
   - **Untested branch.** A Discard that overtakes a stale save restores the state from the stored marker. A test now covers it.
+- Task 3 (319c394):
+  - **Implementer's calls**, recorded in the commit body:
+    - WBS summaries are dropped before the first occurrence of each code is taken, so a summary never hides a task with the same code (Compare doesn't do this; noted by the spec reviewer);
+    - elapsed activities, and schedules without calendars, get calendarId and calendarName null with hoursPerDay 24;
+    - `importedDocumentArbitrary` ids are `act:{index}`.
+  - **Test-strength stage.** It found six surviving mutations, and its test writer hit the usage limit. The controller added four tests, covering:
+    - the imported float of a calculated document shown as imported;
+    - no constraint key without constraints;
+    - sorted predecessor keys;
+    - the default calendar by id;
+    - the 24-hour calendar fields;
+    - % complete as the rollup reads it.
+
+    All eight mutations, the six survivors and two from the quality review, are now caught.
+  - **A test timing out under load.** One SchedulePage test (R22) timed out on its 1 s findByText under full load; it passes alone and at `--maxWorkers=3`. This is a follow-up.
+

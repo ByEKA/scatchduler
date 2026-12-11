@@ -50,7 +50,7 @@
 | G3 | What-if recalculation in memory; nothing is ever saved (R19) |
 | G4 | Control: the owner's switch per workspace, the user's per-app workspace choice and revoke, and an activity log (R3–R5, R24–R26) |
 | G5 | A layered boundary. An AI token works only at the MCP endpoint and only reads, and the database and the services enforce this, not the AI (R6–R8) |
-| G6 | Privacy: in-app notices, and a privacy notice section for İTÜ's data-protection contact to approve (R28) |
+| G6 | Privacy: in-app notices, and a privacy notice section for the owner's lawyer to review (R28, D34) |
 
 ### 2.2 Success criteria (all must hold)
 
@@ -184,7 +184,7 @@ The page shows the connector URL with a Copy button and links to the guide (R29)
 | # | Rule |
 |---|---|
 | R27 | **Region.** The connector URL is `https://{project}.supabase.co/functions/v1/mcp?forceFunctionRegion=eu-central-1`, pinning execution to Frankfurt. The protected resource metadata's `resource` repeats it exactly. Research found one client that double-encodes query strings, so the spike checks three things: that the function sees the parameter, the response's `x-sb-edge-region`, and that the target clients connect. If any of these fails, the URL has no query string, and the privacy notice says the function may run outside the EU while the data stays stored in Frankfurt [VERIFY] |
-| R28 | **Privacy notice.** The notice (English and Turkish, still behind its "Draft" banner) gains a section on AI connections. It says that they are user-initiated, owner-enabled and scoped to chosen workspaces; what is read; that the data goes to the provider the user chose, under that provider's terms; that the assistant's other tools can carry data further; the activity log; revoking; and where the function runs. Each statement joins the [VERIFY] list for İTÜ's data-protection contact. Research found the controller and processor roles for user-connected AI unsettled; that is a question for the contact |
+| R28 | **Privacy notice.** The notice (English and Turkish, still behind its "Draft" banner) gains a section on AI connections. It says that they are user-initiated, owner-enabled and scoped to chosen workspaces; what is read; that the data goes to the provider the user chose, under that provider's terms; that the assistant's other tools can carry data further; the activity log; revoking; and where the function runs. Each statement joins the [VERIFY] list for the owner and their lawyer (D34). Research found the controller and processor roles for user-connected AI unsettled; that is a question for the lawyer |
 
 ### 4.7 Documentation (R29)
 
@@ -259,7 +259,7 @@ The page shows the connector URL with a Copy button and links to the guide (R29)
 | V1 | **Assistants.** Connect Claude to the production URL with a personal account, choosing one workspace. Ask six standard questions from the guide; the answers match the Dashboard. If available, repeat with ChatGPT (Business) and VS Code, and note what works |
 | V2 | **The switch.** Turn the workspace's switch off. The next question gets the "not available to this connection" answer |
 | V3 | **Revoking.** Revoke the app in AI connections. The very next question fails |
-| V4 | **Privacy.** İTÜ's data-protection contact approves the AI section of the privacy notice |
+| V4 | **Privacy.** The owner's lawyer approves the AI section of the privacy notice (D34) |
 | V5 | **Production boundary.** With an AI token, REST (a table and an RPC), `/graphql/v1`, a storage download and `PUT /auth/v1/user` are refused. This must pass before the connector URL is shared (D24) |
 
 ## 7. Delivery outline (detailed in the plan)
@@ -337,3 +337,4 @@ About 14 test-first tasks, one commit each:
 | D31 | Our call (security review): workspaces the connection can't read are never named, only counted (R10) | Their names would otherwise reach the assistant without the owner's consent |
 | D32 | Our call (feasibility check): dependencies are pinned exactly, with a lock file, to versions at least two weeks old | A minor SDK release changed behaviour, and the latest was two days old when checked |
 | D33 | Our call (feasibility check): the GraphQL endpoint is closed by removing `graphql_public` from the exposed schemas (R6) | The app doesn't use it, and it shrinks the surface |
+| D34 | **Owner, 2026-12-10:** the app is the owner's personal project, not İTÜ's or the lab's, so the owner is the data controller. The privacy notice, AI section included, is reviewed by a lawyer of the owner's choosing | Replaces the earlier assumption that İTÜ's data-protection contact approves it |

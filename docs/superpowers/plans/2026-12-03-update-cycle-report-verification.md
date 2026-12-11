@@ -6,7 +6,7 @@ Task 19 completed this file on 2026-12-08. It holds:
 
 - the results of the final run (S1–S9);
 - the manual checks left for the owner (V1–V4);
-- the privacy notice's [VERIFY] list, for İTÜ's data-protection contact and the owner;
+- the privacy notice's [VERIFY] list, for the owner and their lawyer (the owner is the data controller);
 - the decisions D5–D18 for the owner to check.
 
 The controller notes at the end were kept as the tasks ran.
@@ -40,9 +40,9 @@ Also run: `npm run check:secrets` (`No secrets found in dist/`).
 
 ## Privacy notice: [VERIFY] list
 
-The notice at `/privacy` (`src/content/privacy-notice.ts`) is our draft, in English and Turkish (spec R34, D12). Every legal statement in it is listed here for İTÜ's data-protection contact and the owner. The page itself carries no [VERIFY] tags, only the banner "Draft. This notice hasn't been approved yet.". This list is not legal advice.
+The notice at `/privacy` (`src/content/privacy-notice.ts`) is our draft, in English and Turkish (spec R34, D12). Every legal statement in it is listed here for the owner and their lawyer. The page itself carries no [VERIFY] tags, only the banner "Draft. This notice hasn't been approved yet.". This list is not legal advice.
 
-1. **Controller.** The notice names the data controller as the placeholder `{controller name and contact}`. [VERIFY] Who the controller is (for example İTÜ, the lab or the owner) and its contact details. Then replace the placeholder in both languages.
+1. **Controller.** The notice names the data controller as the placeholder `{controller name and contact}`. [VERIFY] Who the controller is (for example İTÜ, the lab or the owner) and its contact details. Then replace the placeholder in both languages. **Answered 2026-12-10:** the owner personally is the controller; it is a personal project, not İTÜ's or the lab's. The owner chooses the name and contact to show.
 2. **Contact.** The contact is the placeholder `{contact email}`. [VERIFY] The address for questions and data-subject requests. Then replace the placeholder in both languages.
 3. **Data stored.** Name, email, workspace memberships, the schedule data users upload or enter (activity names, dates, notes) and the original files. [VERIFY] That the list is complete. The runbook's data-protection note says that imported original files can hold third parties' personal data (resource names and rates, the exporting user, email addresses); the notice doesn't mention this.
 4. **Where.** Supabase in the EU (Frankfurt, Germany); the app is served by Cloudflare Pages. [VERIFY] Whether Cloudflare, which serves the app from its global network, must also be named as a processor or a transfer.

@@ -1,8 +1,8 @@
 /**
  * The privacy notice shown at `/privacy` (Release 1 spec R34, D12).
  *
- * A draft written by us, in English and Turkish, for the owner to have checked by İTÜ's
- * data-protection contact. Every legal statement in it is listed under [VERIFY] in
+ * A draft written by us, in English and Turkish, for the owner, who is the data controller, to have
+ * reviewed by a lawyer. Every legal statement in it is listed under [VERIFY] in
  * `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md`. The placeholders
  * `{controller name and contact}` and `{contact email}` stay literal until the owner fills them in.
  * Set `PRIVACY_NOTICE_APPROVED` to `true` only once the text is approved and the placeholders are

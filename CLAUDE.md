@@ -2,7 +2,7 @@
 
 Project memory for Claude Code. Read it at the start of every session.
 
-**Status:** Release 1 (update cycle and PDF report) complete: all 19 tasks of `docs/superpowers/plans/2026-12-03-update-cycle-report.md` (2026-12-08). Next: the owner's checks V1–V4; the production setup (Supabase Cloud in Frankfurt, Cloudflare Pages, the Google OAuth consent screen, SMTP with SPF/DKIM); the privacy notice approved by İTÜ's data-protection contact, then `PRIVACY_NOTICE_APPROVED = true`; a small pilot. The next design work is piece 2, insight analytics: delay analysis, critical-path change and S-curve deviation.
+**Status:** Release 1 (update cycle and PDF report) is complete (2026-12-08). Release 2 (insight analytics) is in progress: Tasks 1–3 of `docs/superpowers/plans/2026-12-09-insight-analytics.md` are done. Release 3 (AI connection over MCP) has an approved spec, and its plan is being written. Next: a pilot with the owner's friends and lab colleagues, which needs the owner's production setup (Supabase Cloud in Frankfurt and Cloudflare Pages; Google sign-in and SMTP can wait). The app is the owner's personal project, so the owner is the data controller and has the privacy notice reviewed by a lawyer of their choosing; then `PRIVACY_NOTICE_APPROVED = true`.
 
 Resuming on another computer or in a new session: read `docs/HANDOFF.md` first.
 

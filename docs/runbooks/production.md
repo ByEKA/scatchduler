@@ -63,7 +63,7 @@ Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's 
   - Check the response headers, for example `curl -I <app origin>/home`, against `public/_headers`.
 - [ ] **9. Plan limits.** Check pausing of inactive free projects and the backup policy before inviting pilot users.
 - [ ] **10. Before inviting people outside the lab** (Release 1 R35).
-  - The privacy notice (`src/content/privacy-notice.ts`, shown at `/privacy`) is approved by İTÜ's data-protection contact, the placeholders `{controller name and contact}` and `{contact email}` are filled in, and `PRIVACY_NOTICE_APPROVED` is `true`. The points to check are the [VERIFY] list in `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md`.
+  - The privacy notice (`src/content/privacy-notice.ts`, shown at `/privacy`) is approved after review by a lawyer of the owner's choosing (the owner is the data controller; it is a personal project, not İTÜ's or the lab's), the placeholders `{controller name and contact}` and `{contact email}` are filled in, and `PRIVACY_NOTICE_APPROVED` is `true`. The points to check are the [VERIFY] list in `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md`.
   - The Google OAuth consent screen is published (not left in testing).
   - The SMTP sender domain is verified (SPF and DKIM).
   - Backups are checked: the Supabase plan's backup policy (step 9) covers the production data.
@@ -74,7 +74,7 @@ Never edit a migration that has reached production — add a new one. Run `npm r
 
 ## Data protection
 
-Data stays in the EU region; we store names, emails and work data only. Storing personal data of people in Turkey on EU servers is a cross-border transfer under KVKK, so before inviting people outside the lab, check the requirements with ITU's data-protection contact and have the privacy notice at `/privacy` approved (step 10). This note is not legal advice.
+Data stays in the EU region; we store names, emails and work data only. Storing personal data of people in Turkey on EU servers is a cross-border transfer under KVKK, so before inviting people outside the lab, check the requirements with a lawyer (the owner is the data controller) and have the privacy notice at `/privacy` approved (step 10). This note is not legal advice.
 
 Stored original schedule files in `schedule-imports` can hold third parties' personal data (resource names and rates, the exporting user, email addresses); every member of the workspace can read them, and they are kept until their schedule is deleted. Materialized `ScheduleDocument` snapshots in the private `schedule-data` bucket store gzipped JSON copies of schedule WBS nodes, activities, relationships, notes and settings (which can include planner notes or names entered in activity fields); workspace members and explicit share recipients can read them, replaced snapshots are removed on save, and the active snapshot is deleted together with its schedule or project.
 

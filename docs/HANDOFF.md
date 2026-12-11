@@ -256,7 +256,7 @@ Minor findings of the Release 1 task reviews that the plan left open (controller
 - **Now (Release 1, 2026-12-08):**
   1. The manual checks V1–V4 in `docs/superpowers/plans/2026-12-03-update-cycle-report-verification.md` (a real P6 XER with progress, the A3 and A4 PDFs in Acrobat and a browser, a 2,000-activity export under 10 s, one full cycle against P6), and a look at the decisions D5–D18 listed there.
   2. The production setup (`docs/runbooks/production.md`): Supabase Cloud in Frankfurt, Cloudflare Pages, the Google OAuth consent screen published, SMTP with a sender domain verified by SPF and DKIM.
-  3. The privacy notice (`/privacy`, `src/content/privacy-notice.ts`): have İTÜ's data-protection contact approve it (the [VERIFY] list in the verification notes), fill in `{controller name and contact}` and `{contact email}`, then set `PRIVACY_NOTICE_APPROVED = true` (runbook step 10).
+  3. The privacy notice (`/privacy`, `src/content/privacy-notice.ts`): have it reviewed by a lawyer of the owner's choosing (the owner is the data controller; it is a personal project, not İTÜ's or the lab's) (the [VERIFY] list in the verification notes), fill in `{controller name and contact}` and `{contact email}`, then set `PRIVACY_NOTICE_APPROVED = true` (runbook step 10).
   4. A small pilot with people outside the lab.
   5. Then the next design work: piece 2, insight analytics (delay analysis, critical-path change, S-curve deviation; spec D3, D4).
 - Before Phase 2: install Docker (done on the second computer).
