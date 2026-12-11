@@ -58,6 +58,7 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
 | D19 | A change-count toggle lists every activity with that tag | The Delays tab (Task 11) | |
 | D20 | The update number decides membership: a numbered non-primary baseline stays in the series (from the Task 1 review) | `selectAnalysisSeries` (Task 1) | |
 | D21 | The R2 notices say "open it in Edit mode, calculate and save" (from the Task 2 review) | The Dashboard notices (Tasks 7, 9) | |
+| D22 | R10 stays as written; S2 (a) holds for members without overdue work (from Task 4) | The S2 (a) property test (Task 4) | |
 
 ## Controller notes (decisions and follow-ups by task)
 

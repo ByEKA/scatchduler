@@ -770,6 +770,7 @@ export interface PeriodAnalysis {
 ```ts
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { activityDisplayDates } from '@/data/schedule-dates';
 import type { ScheduleDocument } from '@/data/schedule-types';
 import { versionDigest } from '@/engine/analysis/digest';
 import { analyzePeriod, finishMovements } from '@/engine/analysis/period';
@@ -781,6 +782,16 @@ import {
 import { makeRelationship, makeStandardCalendar } from '@/engine/testing';
 
 const CALENDAR = makeStandardCalendar();
+/** No activity is overdue against the member's own status date (S2 a, D22). */
+function noOverdueWork(document: ScheduleDocument): boolean {
+  const status = document.settings.statusDate;
+  if (status === null) return true;
+  return document.activities.every((a) => {
+    const { start, finish } = activityDisplayDates(document, a);
+    if (a.status === 'not_started' && start !== null && start < status) return false;
+    return a.status === 'completed' || finish === null || finish >= status;
+  });
+}
 const rel = (from: string, to: string, lagMinutes = 0) =>
   makeRelationship({ predecessorId: `act:${from}`, successorId: `act:${to}`, lagMinutes });
 
@@ -911,6 +922,9 @@ describe('analyzePeriod (R8, R10–R12, R15, R17)', () => {
   it('finds nothing when a version is compared with itself (S2 a)', () => {
     fc.assert(
       fc.property(importedDocumentArbitrary(), (document) => {
+        // An overdue activity is late even against itself (R10), so S2 a covers members
+        // without overdue work (D22).
+        fc.pre(noOverdueWork(document));
         const digest = versionDigest(document);
         const result = analyzePeriod(digest, digest, CALENDAR);
         expect(result.movement).toBe(0);
