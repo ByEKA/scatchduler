@@ -1020,7 +1020,7 @@ git add -A && git commit -m "feat(engine): analyse a period's finish movement, c
   - `buildHalfStep(from: ScheduleDocument, to: ScheduleDocument): ScheduleDocument`, exported for tests.
   - The engine request, and the hook function `splitPeriod(from, to, calendar)`.
 - Pins:
-  - **Engine finish.** A solved document's finish is `latestShownFinish({ ...doc, settings: { ...doc.settings, displayMode: 'calculated' }, computed: summary })`, the same rule as the forecast finish.
+  - **Engine finish (D23).** A solved document's finish is the latest `earlyFinish` over `result.summary.activities`: level of effort included, as the forecast finish counts it, and WBS summaries left out, since they get no result. Not `summary.projectFinish`, which leaves level of effort out. H takes To's status date, or From's when To has none.
   - **The figures:**
     - Movement is measured as in Task 4, from each document's `latestShownFinish`.
     - `progress = workingMinutesBetween(cal, finish(H*), finish(A*))`.

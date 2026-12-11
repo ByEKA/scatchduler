@@ -59,6 +59,7 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
 | D20 | The update number decides membership: a numbered non-primary baseline stays in the series (from the Task 1 review) | `selectAnalysisSeries` (Task 1) | |
 | D21 | The R2 notices say "open it in Edit mode, calculate and save" (from the Task 2 review) | The Dashboard notices (Tasks 7, 9) | |
 | D22 | R10 stays as written; S2 (a) holds for members without overdue work (from Task 4) | The S2 (a) property test (Task 4) | |
+| D23 | The split's calculated finish counts level of effort and leaves WBS summaries out; H keeps From's status date when To has none (from the Task 5 reviews) | `splitPeriod` (Task 5) | |
 
 ## Controller notes (decisions and follow-ups by task)
 
@@ -94,4 +95,11 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
 
     All eight mutations, the six survivors and two from the quality review, are now caught.
   - **A test timing out under load.** One SchedulePage test (R22) timed out on its 1 s findByText under full load; it passes alone and at `--maxWorkers=3`. This is a follow-up.
+- Task 4 (cdbe546):
+  - **D22.** The implementer stopped on a contradiction between R10 and S2 (a): a member with overdue work tags its own activities "Started late" when compared with itself. R10 stays; the S2 (a) property now runs on members without overdue work (`noOverdueWork`). This is recorded as spec D22.
+  - **Test-strength stage.** It found eight surviving mutations. Its test writer hit the usage limit after writing its tests; the controller checked that those tests catch all eight and pass in the four time zones.
+- Task 5:
+  - **D23.** The first quality review found that the engine finish of A\* and H\* could include imported WBS-summary dates, and that H lost its status date when To had none. The controller's fix used the solve's `projectFinish`. The second review found that this leaves level of effort out, while the forecast finish counts it, so a level of effort ending last made a spurious plan change. The finish is now the latest calculated early finish (level of effort in, WBS summaries out). Recorded as spec D23 and pinned by tests that fail on `projectFinish`.
+  - **Test-strength stage.** It found three surviving mutations: first-occurrence matching in To, cleared actual dates, and the worker reply path. Its test writer hit the usage limit; the controller added the tests, and all ten mutations are now caught.
+  - **Follow-up for the owner (pre-existing, not changed here).** In Calculated mode a WBS-summary activity has no calculated result, so the shown dates fall back to its imported dates (Release 1 §5.1 rule). When those stale dates are later than the calculated finish, the forecast finish (R8, and Compare's project figures) shows them, and the split's note would call the app's own calculation approximate. Either the forecast finish should skip WBS-summary activities in Calculated mode (or use their rollups), or this is accepted. A decision for after Release 2.
 
