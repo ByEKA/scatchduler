@@ -7,7 +7,7 @@
 | **Checks** | Three independent checks ran on 2026-12-10 and are folded in as D18–D33:<br>• **Builder:** 5 questions.<br>• **Adversarial boundary review:** 15 holes (6 high, 6 medium, 3 low).<br>• **Feasibility:** 21 platform assumptions checked against primary sources (16 confirmed, 5 partly, none unsupported) |
 | **Builds on** | Release 2 (insight analytics). The tools reuse the engine analysis functions of Release 2 Tasks 3–6, so building starts after those tasks are merged |
 | **Research** | `docs/research/2026-12-10-mcp-connector-research.md`: 100 claims from primary sources, each re-checked by a second agent (93 supported, 7 partly supported and corrected, 0 unsupported) |
-| **Plan** | `docs/superpowers/plans/2026-12-10-ai-connection-mcp.md` (to be written after approval) |
+| **Plan** | `docs/superpowers/plans/2026-12-10-ai-connection-mcp.md` (14 tasks, written 2026-12-11; drafted from a brief of 25 calls, then reviewed for spec coverage and consistency, with 55 of 56 findings applied) |
 | **Numbering** | This spec's G, S, R, V and D numbers are its own. "Release 2 R…" refers to the Release 2 spec |
 | **Readers** | Implementer and product owner |
 | **Language** | UI copy, code and docs in English |
