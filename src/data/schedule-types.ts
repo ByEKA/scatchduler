@@ -337,3 +337,126 @@ export interface VersionDigest {
   /** The code keys that appear more than once among the activities the digest covers. */
   duplicateCodes: number;
 }
+
+/** A change between a period's From and To that the drivers table tags an activity with (R10). */
+export type ChangeTag =
+  | 'added'
+  | 'started_late'
+  | 'finished_late'
+  | 'duration_changed'
+  | 'logic_changed'
+  | 'constraint_changed'
+  | 'calendar_changed';
+
+/** One of To's activities in a period (R10, R12), WBS summaries left out. */
+export interface PeriodActivity {
+  key: string;
+  id: string;
+  code: string;
+  name: string;
+  /** To's type. */
+  type: ActivityType;
+  /** To's status. */
+  status: ActivityStatus;
+  /** From's shown finish; `null` for an added activity. */
+  finishBefore: WallClock | null;
+  /** To's shown finish. */
+  finishNow: WallClock | null;
+  /**
+   * Working minutes from `finishNow` to `finishBefore` on To's activity calendar, negative when
+   * later; `null` when added, when a finish is missing or when the calendar has no working time.
+   */
+  slip: number | null;
+  floatBefore: number | null;
+  floatNow: number | null;
+  criticalBefore: boolean;
+  criticalNow: boolean;
+  nearCriticalNow: boolean;
+  /** Hours per day of To's activity calendar. */
+  hoursPerDay: number;
+  /** The tags that apply, in `ChangeTag`'s order. */
+  tags: ChangeTag[];
+}
+
+/** One of From's activities without a match in To (R10). */
+export interface RemovedActivity {
+  key: string;
+  id: string;
+  code: string;
+  name: string;
+  finishBefore: WallClock | null;
+  floatBefore: number | null;
+  criticalBefore: boolean;
+  /** Hours per day of From's activity calendar. */
+  hoursPerDay: number;
+}
+
+/** Why an activity joined or left the critical path (R15). */
+export type CriticalReason =
+  'added' | 'now_critical' | 'completed' | 'removed' | 'no_longer_critical';
+
+/**
+ * One row of the critical-path change (R15, R16). `side` says whose activity it is: `'from'` only
+ * for a removed activity, whose values come from From.
+ */
+export interface CriticalChange {
+  key: string;
+  side: 'from' | 'to';
+  id: string;
+  code: string;
+  name: string;
+  floatBefore: number | null;
+  floatNow: number | null;
+  finishNow: WallClock | null;
+  /** `null` for "Still critical". */
+  reason: CriticalReason | null;
+  hoursPerDay: number;
+}
+
+/** An activity whose total float fell during the period (R17). */
+export interface FloatErosion {
+  key: string;
+  id: string;
+  code: string;
+  name: string;
+  floatBefore: number;
+  floatNow: number;
+  /** `floatNow − floatBefore`, always negative. */
+  change: number;
+  criticalNow: boolean;
+  hoursPerDay: number;
+}
+
+/** The change counts above the drivers table (R11). */
+export interface PeriodCounts {
+  added: number;
+  removed: number;
+  durationChanged: number;
+  logicChanged: number;
+  constraintChanged: number;
+  calendarChanged: number;
+  startedLate: number;
+  finishedLate: number;
+}
+
+/** What changed between a period's From and To (R8, R10–R12, R15, R17). */
+export interface PeriodAnalysis {
+  /**
+   * Working minutes from To's forecast finish to From's on the analysis calendar, negative when
+   * later (R8); `null` when a finish is missing or the calendar has no working time.
+   */
+  movement: number | null;
+  /** One per To activity, in To's order. */
+  activities: PeriodActivity[];
+  removed: RemovedActivity[];
+  counts: PeriodCounts;
+  critical: {
+    before: number;
+    now: number;
+    joined: CriticalChange[];
+    left: CriticalChange[];
+    still: CriticalChange[];
+  };
+  /** At most 20, most negative change first. */
+  floatErosion: FloatErosion[];
+}

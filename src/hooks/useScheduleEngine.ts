@@ -3,7 +3,9 @@ import type {
   ComputedScheduleSummary,
   ComputedWbsRollup,
   DrivingPath,
+  PeriodAnalysis,
   ProgressAsPlannedResult,
+  ScheduleCalendar,
   ScheduleComparison,
   ScheduleDocument,
   SolveResult,
@@ -31,6 +33,15 @@ export function useScheduleEngine(): {
   ): Promise<ProgressAsPlannedResult>;
   compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
   versionDigest(document: ScheduleDocument): Promise<VersionDigest>;
+  analyzePeriod(
+    from: VersionDigest,
+    to: VersionDigest,
+    calendar: ScheduleCalendar,
+  ): Promise<PeriodAnalysis>;
+  finishMovements(
+    finishes: ReadonlyArray<WallClock | null>,
+    calendar: ScheduleCalendar,
+  ): Promise<Array<number | null>>;
   isCalculating: boolean;
 } {
   const clientRef = useRef<EngineClient | null>(null);
@@ -109,6 +120,27 @@ export function useScheduleEngine(): {
     [getClient],
   );
 
+  const analyzePeriod = useCallback(
+    async (
+      from: VersionDigest,
+      to: VersionDigest,
+      calendar: ScheduleCalendar,
+    ): Promise<PeriodAnalysis> => {
+      return getClient().analyzePeriod(from, to, calendar);
+    },
+    [getClient],
+  );
+
+  const finishMovements = useCallback(
+    async (
+      finishes: ReadonlyArray<WallClock | null>,
+      calendar: ScheduleCalendar,
+    ): Promise<Array<number | null>> => {
+      return getClient().finishMovements(finishes, calendar);
+    },
+    [getClient],
+  );
+
   return {
     solve,
     rollup,
@@ -116,6 +148,8 @@ export function useScheduleEngine(): {
     progressAsPlanned,
     compare,
     versionDigest,
+    analyzePeriod,
+    finishMovements,
     isCalculating,
   };
 }

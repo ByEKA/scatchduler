@@ -1,5 +1,6 @@
 import type { ComputedScheduleSummary, ScheduleDocument } from '@/data/schedule-types';
 import { versionDigest } from './analysis/digest';
+import { analyzePeriod, finishMovements } from './analysis/period';
 import { compareSchedules } from './compare';
 import { rollup, solve, traceDrivingPath } from './index';
 import { progressAsPlanned } from './progress-update';
@@ -40,6 +41,12 @@ export function createEngineSession(): EngineSession {
     },
     async versionDigest(document) {
       return versionDigest(document);
+    },
+    async analyzePeriod(from, to, analysisCalendar) {
+      return analyzePeriod(from, to, analysisCalendar);
+    },
+    async finishMovements(finishes, analysisCalendar) {
+      return finishMovements(finishes, analysisCalendar);
     },
   };
 }

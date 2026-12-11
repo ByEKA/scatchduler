@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { seed, seedDocumentVariant, type MockDb } from '@/data/mock/seed';
+import { makeSeedScheduleDocument, seed, seedDocumentVariant, type MockDb } from '@/data/mock/seed';
+import type { ScheduleDocument } from '@/data/schedule-types';
+import { solve } from '@/engine';
+import { analyzePeriod } from '@/engine/analysis/period';
+import { versionDigest } from '@/engine/analysis/digest';
 import { createTestDataLayer } from '@/test/fakes';
 
 const now = new Date('2026-10-14T10:00:00.000Z');
@@ -77,6 +81,23 @@ describe('seed', () => {
     expect(seedDocumentVariant({ baseline: 'none', updateNumber: 1 })).toBe('update1');
     expect(seedDocumentVariant({ baseline: 'primary', updateNumber: 1 })).toBe('baseline');
     expect(seedDocumentVariant({ baseline: 'none', updateNumber: 2 })).toBe('update');
+  });
+
+  it("gives the Dashboard's S4 checks between UP-01 and UP-02 (Release 2 §5.2)", () => {
+    const digestOf = (document: ScheduleDocument) => {
+      const solved = solve(document, { calculatedAt: '2026-11-25T12:00:00.000Z' });
+      if (!solved.ok) throw new Error(solved.error.message);
+      return versionDigest({ ...document, computed: solved.summary });
+    };
+    const up01 = digestOf(makeSeedScheduleDocument('2026-10-26', { variant: 'update1' }));
+    const up02 = digestOf(makeSeedScheduleDocument('2026-11-18'));
+    const result = analyzePeriod(up01, up02, up02.defaultCalendar);
+    expect(result.movement).toBeLessThan(0);
+    expect(result.activities.flatMap((a) => a.tags)).toEqual(
+      expect.arrayContaining(['logic_changed', 'duration_changed', 'started_late']),
+    );
+    expect(result.critical.joined.length).toBeGreaterThanOrEqual(1);
+    expect(up02.activities.some((a) => a.type === 'finish_milestone')).toBe(true);
   });
 
   it('stores status dates as local calendar dates', () => {

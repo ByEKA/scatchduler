@@ -55,6 +55,20 @@ async function handle(request: EngineRequest): Promise<void> {
         scope.postMessage({ id, ok: true, op: 'versionDigest', digest });
         return;
       }
+      case 'analyzePeriod': {
+        const analysis = await session.analyzePeriod(
+          request.from,
+          request.to,
+          request.analysisCalendar,
+        );
+        scope.postMessage({ id, ok: true, op: 'analyzePeriod', analysis });
+        return;
+      }
+      case 'finishMovements': {
+        const movements = await session.finishMovements(request.finishes, request.analysisCalendar);
+        scope.postMessage({ id, ok: true, op: 'finishMovements', movements });
+        return;
+      }
     }
   } catch (error) {
     scope.postMessage({ id, ok: false, message: messageOf(error) });

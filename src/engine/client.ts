@@ -2,7 +2,9 @@ import type {
   ComputedScheduleSummary,
   ComputedWbsRollup,
   DrivingPath,
+  PeriodAnalysis,
   ProgressAsPlannedResult,
+  ScheduleCalendar,
   ScheduleComparison,
   ScheduleDocument,
   SolveResult,
@@ -51,6 +53,15 @@ export interface EngineClient {
   ): Promise<ProgressAsPlannedResult>;
   compare(current: ScheduleDocument, other: ScheduleDocument): Promise<ScheduleComparison>;
   versionDigest(document: ScheduleDocument): Promise<VersionDigest>;
+  analyzePeriod(
+    from: VersionDigest,
+    to: VersionDigest,
+    analysisCalendar: ScheduleCalendar,
+  ): Promise<PeriodAnalysis>;
+  finishMovements(
+    finishes: ReadonlyArray<WallClock | null>,
+    analysisCalendar: ScheduleCalendar,
+  ): Promise<Array<number | null>>;
   cancel(): void;
   dispose(): void;
 }
@@ -114,6 +125,10 @@ function runInThread(session: EngineSession, request: Outgoing): Promise<unknown
       return session.compare(request.current, request.other);
     case 'versionDigest':
       return session.versionDigest(request.document);
+    case 'analyzePeriod':
+      return session.analyzePeriod(request.from, request.to, request.analysisCalendar);
+    case 'finishMovements':
+      return session.finishMovements(request.finishes, request.analysisCalendar);
   }
 }
 
@@ -131,6 +146,10 @@ function extractWorkerResult(response: Extract<EngineResponse, { ok: true }>): u
       return response.result;
     case 'versionDigest':
       return response.digest;
+    case 'analyzePeriod':
+      return response.analysis;
+    case 'finishMovements':
+      return response.movements;
   }
 }
 
@@ -282,6 +301,14 @@ export function createEngineClient(
     },
     async versionDigest(document) {
       return (await send({ op: 'versionDigest', document })) as VersionDigest;
+    },
+    async analyzePeriod(from, to, analysisCalendar) {
+      return (await send({ op: 'analyzePeriod', from, to, analysisCalendar })) as PeriodAnalysis;
+    },
+    async finishMovements(finishes, analysisCalendar) {
+      return (await send({ op: 'finishMovements', finishes, analysisCalendar })) as Array<
+        number | null
+      >;
     },
     cancel() {
       close('cancelled');
