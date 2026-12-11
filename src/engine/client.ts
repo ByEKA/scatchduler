@@ -3,6 +3,7 @@ import type {
   ComputedWbsRollup,
   DrivingPath,
   PeriodAnalysis,
+  PeriodSplit,
   ProgressAsPlannedResult,
   ScheduleCalendar,
   ScheduleComparison,
@@ -62,6 +63,12 @@ export interface EngineClient {
     finishes: ReadonlyArray<WallClock | null>,
     analysisCalendar: ScheduleCalendar,
   ): Promise<Array<number | null>>;
+  splitPeriod(
+    from: ScheduleDocument,
+    to: ScheduleDocument,
+    analysisCalendar: ScheduleCalendar,
+    calculatedAt: ISODateTime,
+  ): Promise<PeriodSplit>;
   cancel(): void;
   dispose(): void;
 }
@@ -129,6 +136,13 @@ function runInThread(session: EngineSession, request: Outgoing): Promise<unknown
       return session.analyzePeriod(request.from, request.to, request.analysisCalendar);
     case 'finishMovements':
       return session.finishMovements(request.finishes, request.analysisCalendar);
+    case 'splitPeriod':
+      return session.splitPeriod(
+        request.from,
+        request.to,
+        request.analysisCalendar,
+        request.calculatedAt,
+      );
   }
 }
 
@@ -150,6 +164,8 @@ function extractWorkerResult(response: Extract<EngineResponse, { ok: true }>): u
       return response.analysis;
     case 'finishMovements':
       return response.movements;
+    case 'splitPeriod':
+      return response.split;
   }
 }
 
@@ -309,6 +325,15 @@ export function createEngineClient(
       return (await send({ op: 'finishMovements', finishes, analysisCalendar })) as Array<
         number | null
       >;
+    },
+    async splitPeriod(from, to, analysisCalendar, calculatedAt) {
+      return (await send({
+        op: 'splitPeriod',
+        from,
+        to,
+        analysisCalendar,
+        calculatedAt,
+      })) as PeriodSplit;
     },
     cancel() {
       close('cancelled');

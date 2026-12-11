@@ -460,3 +460,15 @@ export interface PeriodAnalysis {
   /** At most 20, most negative change first. */
   floatErosion: FloatErosion[];
 }
+
+/**
+ * A period's finish movement split into progress and plan changes (R13), in working minutes on the
+ * analysis calendar, signed as the movement: negative means later. `progress + planChanges` equals
+ * the movement. `engineFinishGap` is the working time from this app's calculated finish of From to
+ * the finish From shows (negative when the app's finish is later); `null` when either is missing,
+ * which `splitPeriod` reports as `ok: false` instead. `ok: false` carries why the split isn't
+ * available: the solver's message, or one of the split's own.
+ */
+export type PeriodSplit =
+  | { ok: true; progress: number; planChanges: number; engineFinishGap: number | null }
+  | { ok: false; message: string };

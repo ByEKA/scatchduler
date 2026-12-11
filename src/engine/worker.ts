@@ -69,6 +69,16 @@ async function handle(request: EngineRequest): Promise<void> {
         scope.postMessage({ id, ok: true, op: 'finishMovements', movements });
         return;
       }
+      case 'splitPeriod': {
+        const split = await session.splitPeriod(
+          request.from,
+          request.to,
+          request.analysisCalendar,
+          request.calculatedAt,
+        );
+        scope.postMessage({ id, ok: true, op: 'splitPeriod', split });
+        return;
+      }
     }
   } catch (error) {
     scope.postMessage({ id, ok: false, message: messageOf(error) });

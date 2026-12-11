@@ -4,6 +4,7 @@ import type {
   ComputedWbsRollup,
   DrivingPath,
   PeriodAnalysis,
+  PeriodSplit,
   ProgressAsPlannedResult,
   ScheduleCalendar,
   ScheduleComparison,
@@ -42,6 +43,11 @@ export function useScheduleEngine(): {
     finishes: ReadonlyArray<WallClock | null>,
     calendar: ScheduleCalendar,
   ): Promise<Array<number | null>>;
+  splitPeriod(
+    from: ScheduleDocument,
+    to: ScheduleDocument,
+    calendar: ScheduleCalendar,
+  ): Promise<PeriodSplit>;
   isCalculating: boolean;
 } {
   const clientRef = useRef<EngineClient | null>(null);
@@ -141,6 +147,17 @@ export function useScheduleEngine(): {
     [getClient],
   );
 
+  const splitPeriod = useCallback(
+    async (
+      from: ScheduleDocument,
+      to: ScheduleDocument,
+      calendar: ScheduleCalendar,
+    ): Promise<PeriodSplit> => {
+      return getClient().splitPeriod(from, to, calendar, new Date().toISOString());
+    },
+    [getClient],
+  );
+
   return {
     solve,
     rollup,
@@ -150,6 +167,7 @@ export function useScheduleEngine(): {
     versionDigest,
     analyzePeriod,
     finishMovements,
+    splitPeriod,
     isCalculating,
   };
 }

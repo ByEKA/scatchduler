@@ -3,6 +3,7 @@ import type {
   ComputedWbsRollup,
   DrivingPath,
   PeriodAnalysis,
+  PeriodSplit,
   ProgressAsPlannedResult,
   ScheduleCalendar,
   ScheduleComparison,
@@ -52,6 +53,14 @@ export type EngineRequest =
       op: 'finishMovements';
       finishes: ReadonlyArray<WallClock | null>;
       analysisCalendar: ScheduleCalendar;
+    }
+  | {
+      id: number;
+      op: 'splitPeriod';
+      from: ScheduleDocument;
+      to: ScheduleDocument;
+      analysisCalendar: ScheduleCalendar;
+      calculatedAt: ISODateTime;
     };
 
 export type EngineResponse =
@@ -63,6 +72,7 @@ export type EngineResponse =
   | { id: number; ok: true; op: 'versionDigest'; digest: VersionDigest }
   | { id: number; ok: true; op: 'analyzePeriod'; analysis: PeriodAnalysis }
   | { id: number; ok: true; op: 'finishMovements'; movements: Array<number | null> }
+  | { id: number; ok: true; op: 'splitPeriod'; split: PeriodSplit }
   | { id: number; ok: false; message: string };
 
 export interface EngineSession {
@@ -93,4 +103,11 @@ export interface EngineSession {
     finishes: ReadonlyArray<WallClock | null>,
     analysisCalendar: ScheduleCalendar,
   ): Promise<Array<number | null>>;
+  /** Stateless: a period's movement split into progress and plan changes (Release 2 R13). */
+  splitPeriod(
+    from: ScheduleDocument,
+    to: ScheduleDocument,
+    analysisCalendar: ScheduleCalendar,
+    calculatedAt: ISODateTime,
+  ): Promise<PeriodSplit>;
 }

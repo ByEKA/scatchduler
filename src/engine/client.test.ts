@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { solve } from '@/engine';
 import { createEngineClient, EngineClientError, type WorkerLike } from '@/engine/client';
+import { splitPeriod } from '@/engine/analysis/split';
+import { calculatedDocument } from '@/engine/analysis/testing';
 import { compareSchedules } from '@/engine/compare';
 import { progressAsPlanned } from '@/engine/progress-update';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
@@ -135,6 +137,48 @@ describe('engine client', () => {
     await expect(client.compare(current, baseline)).resolves.toEqual(
       compareSchedules(current, baseline),
     );
+    client.dispose();
+  });
+
+  it('splits a period in-thread (Release 2 R13)', async () => {
+    const from = calculatedDocument(
+      makeDocument({
+        settings: { ...makeDocument().settings, statusDate: '2026-01-05T08:00' },
+        activities: [makeActivity({ id: 'a', code: 'A', originalDuration: 2400 })],
+      }),
+    );
+    const to = calculatedDocument({
+      ...from,
+      settings: { ...from.settings, statusDate: '2026-01-06T08:00' },
+      activities: [
+        makeActivity({
+          id: 'a',
+          code: 'A',
+          originalDuration: 2400,
+          status: 'in_progress',
+          actualStart: '2026-01-05T08:00',
+          remainingDuration: 2400,
+        }),
+      ],
+    });
+    const calendar = from.calendars[0]!;
+    const client = createEngineClient({ createWorker: () => null });
+    const split = await client.splitPeriod(from, to, calendar, '2026-01-20T00:00:00.000Z');
+    expect(split).toEqual(splitPeriod(from, to, calendar, '2026-01-20T00:00:00.000Z'));
+    expect(split).toMatchObject({ ok: true, progress: -480, planChanges: 0 });
+    client.dispose();
+  });
+
+  it('returns the split from a worker reply (Release 2 R13)', async () => {
+    const worker = fakeWorker();
+    const client = createEngineClient({ createWorker: () => worker });
+    const doc = makeDocument();
+    const pending = client.splitPeriod(doc, doc, doc.calendars[0]!, '2026-01-20T00:00:00.000Z');
+    const request = worker.sent[0] as { id: number; op: string };
+    expect(request.op).toBe('splitPeriod');
+    const split = { ok: true as const, progress: 480, planChanges: -960, engineFinishGap: 0 };
+    worker.onmessage?.({ data: { id: request.id, ok: true, op: 'splitPeriod', split } });
+    await expect(pending).resolves.toEqual(split);
     client.dispose();
   });
 
