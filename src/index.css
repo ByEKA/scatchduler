@@ -61,6 +61,16 @@
   --gantt-today-line: #4f46e5;
   --gantt-grid-line: #e4e4e7;
   --gantt-baseline: #78716c;
+
+  /* Insight analytics charts (Release 2 spec R30). The grid colour is decorative. */
+  --chart-plan: #4f46e5;
+  --chart-plan-late: #7c3aed;
+  --chart-actual: #047857;
+  --chart-forecast: #0369a1;
+  --chart-reference: #52525b;
+  --chart-later: #dc2626;
+  --chart-earlier: #15803d;
+  --chart-grid: #e4e4e7;
 }
 
 /* Dark theme (the default). The brand scale is inherited from :root. */
@@ -111,6 +121,16 @@
   --gantt-today-line: #818cf8;
   --gantt-grid-line: #2a2a30;
   --gantt-baseline: #a8a29e;
+
+  /* Insight analytics charts (Release 2 spec R30). The grid colour is decorative. */
+  --chart-plan: #818cf8;
+  --chart-plan-late: #a78bfa;
+  --chart-actual: #34d399;
+  --chart-forecast: #38bdf8;
+  --chart-reference: #a1a1aa;
+  --chart-later: #f87171;
+  --chart-earlier: #4ade80;
+  --chart-grid: #2a2a30;
 }
 
 @theme inline {
@@ -164,6 +184,14 @@
   --color-gantt-today-line: var(--gantt-today-line);
   --color-gantt-grid-line: var(--gantt-grid-line);
   --color-gantt-baseline: var(--gantt-baseline);
+  --color-chart-plan: var(--chart-plan);
+  --color-chart-plan-late: var(--chart-plan-late);
+  --color-chart-actual: var(--chart-actual);
+  --color-chart-forecast: var(--chart-forecast);
+  --color-chart-reference: var(--chart-reference);
+  --color-chart-later: var(--chart-later);
+  --color-chart-earlier: var(--chart-earlier);
+  --color-chart-grid: var(--chart-grid);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;

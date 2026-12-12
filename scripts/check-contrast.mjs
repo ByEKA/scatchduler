@@ -38,6 +38,15 @@ export const TOKEN_PAIRS = [
   ['--gantt-summary', ['--card'], NON_TEXT],
   // Baseline bars and hollow baseline milestones while comparing (Release 1 spec R26).
   ['--gantt-baseline', ['--card'], NON_TEXT],
+  // Insight analytics chart marks on the card surface (Release 2 spec R30). --chart-grid is
+  // decorative, since each chart's Table view carries its values, so it isn't checked.
+  ['--chart-plan', ['--card'], NON_TEXT],
+  ['--chart-plan-late', ['--card'], NON_TEXT],
+  ['--chart-actual', ['--card'], NON_TEXT],
+  ['--chart-forecast', ['--card'], NON_TEXT],
+  ['--chart-reference', ['--card'], NON_TEXT],
+  ['--chart-later', ['--card'], NON_TEXT],
+  ['--chart-earlier', ['--card'], NON_TEXT],
 ];
 
 // The welcome banner's date: white at 85 % over the strongest point of the brand-400 highlight

@@ -131,7 +131,7 @@ const ENGINE_HOOKS_ONLY_PATTERN = {
   message: 'Only hooks use the schedule engine, through @/engine/client.',
 };
 const PURE_GANTT_MESSAGE =
-  'Pure Gantt modules import no React or hooks so they can run headless and in PDF export.';
+  'Pure Gantt and chart modules import no React or hooks so they can run headless and in PDF export.';
 const ENGINE_RESTRICTED_GLOBALS = [
   'error',
   'document',
@@ -386,6 +386,8 @@ export default defineConfig([
       'src/features/schedule/gantt/timescale.ts',
       'src/features/schedule/gantt/links.ts',
       'src/features/schedule/gantt/hit-test.ts',
+      // Release 2 spec §5.4 and S3: the analytics charts draw through Draw2D on screen and in the PDF.
+      'src/features/analytics/charts/*.ts',
     ],
     rules: {
       'no-restricted-imports': [
