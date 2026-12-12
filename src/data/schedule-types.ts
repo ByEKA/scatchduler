@@ -472,3 +472,87 @@ export interface PeriodAnalysis {
 export type PeriodSplit =
   | { ok: true; progress: number; planChanges: number; engineFinishGap: number | null }
   | { ok: false; message: string };
+
+/**
+ * What the progress curves are drawn from (R18–R22): the reference (planned curves), To (forecast,
+ * deviation and BEI), each member's actual point (R20) and the analysis calendar (R6).
+ */
+export interface ProgressCurvesInput {
+  reference: ScheduleDocument;
+  to: ScheduleDocument;
+  /** One per member with a status date and a % complete, in series order (R20). */
+  points: ReadonlyArray<{ scheduleId: string; statusDate: WallClock; percentComplete: number }>;
+  analysisCalendar: ScheduleCalendar;
+}
+
+/**
+ * The curves at one sample time (R19, R21), in duration-weighted % complete (0–100). `late` is
+ * `null` when the reference has no late dates; `forecast` is `null` before To's status date, or
+ * when To has no status date or no weight.
+ */
+export interface CurveSample {
+  t: WallClock;
+  early: number;
+  late: number | null;
+  forecast: number | null;
+}
+
+/**
+ * The deviation at one status date (R22), computed exactly. Planned values, `difference` and the
+ * position are `null` when the reference has no weight; `plannedLate` also when it has no late
+ * dates. `positionMinutes` is the working time from the status date to `positionDate` (T) on the
+ * analysis calendar, negative when behind; `null` when T doesn't exist or the analysis calendar
+ * has no working time.
+ */
+export interface CurveDeviation {
+  statusDate: WallClock;
+  plannedEarly: number | null;
+  plannedLate: number | null;
+  actual: number;
+  /** `actual − plannedEarly`, unrounded. */
+  difference: number | null;
+  positionMinutes: number | null;
+  positionDate: WallClock | null;
+}
+
+/** The deviation at one member's status date, with that member's actual point (R22). */
+export interface MemberDeviation extends CurveDeviation {
+  scheduleId: string;
+}
+
+/** A task or milestone due by To's status date in the reference and not completed in To (R22). */
+export interface DueNotFinished {
+  /** `codeKey(code)`. */
+  key: string;
+  /** To's activity. */
+  id: string;
+  code: string;
+  name: string;
+  /** The reference's shown finish. */
+  baselineFinish: WallClock | null;
+  /** To's shown finish. */
+  finishNow: WallClock | null;
+  /** To's status. */
+  status: ActivityStatus;
+}
+
+/** The progress curves, the deviation and BEI of a period's To against the reference (R18–R22). */
+export interface ProgressCurves {
+  /** At 00:00 of each day of the range (weekly beyond 4,000 days); `[]` when totalWeight is 0. */
+  samples: CurveSample[];
+  /** False when no reference activity has late dates; `late` is then `null` everywhere. */
+  hasLateDates: boolean;
+  /** Σ original durations of the reference (R18), WBS summaries left out. */
+  totalWeight: number;
+  /** F at To's status date; `null` without To's status date or without weight in To. */
+  forecastStart: { t: WallClock; value: number } | null;
+  /** At To's status date, with To's rollup %; `null` without either. */
+  deviation: CurveDeviation | null;
+  /** One per point, in points order. */
+  members: MemberDeviation[];
+  /** `value` is finished / due, `null` when due is 0; `null` without To's status date (D18). */
+  bei: { due: number; finished: number; value: number | null } | null;
+  /** At most 200, by baseline finish, then code. */
+  dueNotFinished: DueNotFinished[];
+  dueNotFinishedTotal: number;
+}

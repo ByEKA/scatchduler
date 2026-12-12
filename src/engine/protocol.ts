@@ -5,6 +5,8 @@ import type {
   PeriodAnalysis,
   PeriodSplit,
   ProgressAsPlannedResult,
+  ProgressCurves,
+  ProgressCurvesInput,
   ScheduleCalendar,
   ScheduleComparison,
   ScheduleDocument,
@@ -61,7 +63,8 @@ export type EngineRequest =
       to: ScheduleDocument;
       analysisCalendar: ScheduleCalendar;
       calculatedAt: ISODateTime;
-    };
+    }
+  | { id: number; op: 'progressCurves'; input: ProgressCurvesInput };
 
 export type EngineResponse =
   | { id: number; ok: true; op: 'solve'; result: SolveResult }
@@ -73,6 +76,7 @@ export type EngineResponse =
   | { id: number; ok: true; op: 'analyzePeriod'; analysis: PeriodAnalysis }
   | { id: number; ok: true; op: 'finishMovements'; movements: Array<number | null> }
   | { id: number; ok: true; op: 'splitPeriod'; split: PeriodSplit }
+  | { id: number; ok: true; op: 'progressCurves'; curves: ProgressCurves }
   | { id: number; ok: false; message: string };
 
 export interface EngineSession {
@@ -110,4 +114,6 @@ export interface EngineSession {
     analysisCalendar: ScheduleCalendar,
     calculatedAt: ISODateTime,
   ): Promise<PeriodSplit>;
+  /** Stateless: the progress curves, deviation and BEI of To against the reference (R18–R22). */
+  progressCurves(input: ProgressCurvesInput): Promise<ProgressCurves>;
 }

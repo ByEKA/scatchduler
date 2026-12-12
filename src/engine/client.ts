@@ -5,6 +5,8 @@ import type {
   PeriodAnalysis,
   PeriodSplit,
   ProgressAsPlannedResult,
+  ProgressCurves,
+  ProgressCurvesInput,
   ScheduleCalendar,
   ScheduleComparison,
   ScheduleDocument,
@@ -69,6 +71,7 @@ export interface EngineClient {
     analysisCalendar: ScheduleCalendar,
     calculatedAt: ISODateTime,
   ): Promise<PeriodSplit>;
+  progressCurves(input: ProgressCurvesInput): Promise<ProgressCurves>;
   cancel(): void;
   dispose(): void;
 }
@@ -143,6 +146,8 @@ function runInThread(session: EngineSession, request: Outgoing): Promise<unknown
         request.analysisCalendar,
         request.calculatedAt,
       );
+    case 'progressCurves':
+      return session.progressCurves(request.input);
   }
 }
 
@@ -166,6 +171,8 @@ function extractWorkerResult(response: Extract<EngineResponse, { ok: true }>): u
       return response.movements;
     case 'splitPeriod':
       return response.split;
+    case 'progressCurves':
+      return response.curves;
   }
 }
 
@@ -334,6 +341,9 @@ export function createEngineClient(
         analysisCalendar,
         calculatedAt,
       })) as PeriodSplit;
+    },
+    async progressCurves(input) {
+      return (await send({ op: 'progressCurves', input })) as ProgressCurves;
     },
     cancel() {
       close('cancelled');

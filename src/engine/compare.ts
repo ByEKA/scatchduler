@@ -20,6 +20,26 @@ export function codeKey(code: string): string {
   return code.trim().toLowerCase();
 }
 
+/**
+ * The first activity of each code key, WBS summaries left out: how the Release 2 analyses match
+ * activities across members (Release 2 R5).
+ */
+export function firstByCode(document: ScheduleDocument): Map<string, ScheduleActivity> {
+  const first = new Map<string, ScheduleActivity>();
+  for (const activity of document.activities) {
+    if (activity.type === 'wbs_summary') continue;
+    const key = codeKey(activity.code);
+    if (!first.has(key)) first.set(key, activity);
+  }
+  return first;
+}
+
+/** Orders codes by their UTF-16 code units, the tie-break of the analyses' lists. */
+export function compareCodes(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 interface CodeIndex {
   /** The first activity of each code key, in activity order. */
   first: Map<string, ScheduleActivity>;

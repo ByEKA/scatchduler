@@ -1,4 +1,5 @@
 import type { ComputedScheduleSummary, ScheduleDocument } from '@/data/schedule-types';
+import { progressCurves } from './analysis/curves';
 import { versionDigest } from './analysis/digest';
 import { analyzePeriod, finishMovements } from './analysis/period';
 import { splitPeriod } from './analysis/split';
@@ -51,6 +52,9 @@ export function createEngineSession(): EngineSession {
     },
     async splitPeriod(from, to, analysisCalendar, calculatedAt) {
       return splitPeriod(from, to, analysisCalendar, calculatedAt);
+    },
+    async progressCurves(input) {
+      return progressCurves(input);
     },
   };
 }

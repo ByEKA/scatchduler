@@ -6,6 +6,8 @@ import type {
   PeriodAnalysis,
   PeriodSplit,
   ProgressAsPlannedResult,
+  ProgressCurves,
+  ProgressCurvesInput,
   ScheduleCalendar,
   ScheduleComparison,
   ScheduleDocument,
@@ -48,6 +50,7 @@ export function useScheduleEngine(): {
     to: ScheduleDocument,
     calendar: ScheduleCalendar,
   ): Promise<PeriodSplit>;
+  progressCurves(input: ProgressCurvesInput): Promise<ProgressCurves>;
   isCalculating: boolean;
 } {
   const clientRef = useRef<EngineClient | null>(null);
@@ -158,6 +161,13 @@ export function useScheduleEngine(): {
     [getClient],
   );
 
+  const progressCurves = useCallback(
+    async (input: ProgressCurvesInput): Promise<ProgressCurves> => {
+      return getClient().progressCurves(input);
+    },
+    [getClient],
+  );
+
   return {
     solve,
     rollup,
@@ -168,6 +178,7 @@ export function useScheduleEngine(): {
     analyzePeriod,
     finishMovements,
     splitPeriod,
+    progressCurves,
     isCalculating,
   };
 }

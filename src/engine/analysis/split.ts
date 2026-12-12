@@ -8,22 +8,11 @@ import type {
 import type { ISODateTime } from '@/data/types';
 import { solve } from '@/engine';
 import { compileCalendar, workingMinutesBetween, type CompiledCalendar } from '@/engine/calendar';
-import { codeKey, latestShownFinish } from '@/engine/compare';
+import { codeKey, firstByCode, latestShownFinish } from '@/engine/compare';
 import { toMinutes } from '@/engine/time';
 
 const NO_WORKING_TIME = 'The analysis calendar has no working time.';
 const NO_FINISH = 'A schedule in this period has no finish date.';
-
-/** The first activity of each code key, WBS summaries left out, as the analyses match them (R5). */
-function firstByCode(document: ScheduleDocument): Map<string, ScheduleActivity> {
-  const first = new Map<string, ScheduleActivity>();
-  for (const activity of document.activities) {
-    if (activity.type === 'wbs_summary') continue;
-    const key = codeKey(activity.code);
-    if (!first.has(key)) first.set(key, activity);
-  }
-  return first;
-}
 
 /**
  * From's `activity` with the progress of its match in To (R13, D17). Started or completed in To:

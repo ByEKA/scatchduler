@@ -79,6 +79,11 @@ async function handle(request: EngineRequest): Promise<void> {
         scope.postMessage({ id, ok: true, op: 'splitPeriod', split });
         return;
       }
+      case 'progressCurves': {
+        const curves = await session.progressCurves(request.input);
+        scope.postMessage({ id, ok: true, op: 'progressCurves', curves });
+        return;
+      }
     }
   } catch (error) {
     scope.postMessage({ id, ok: false, message: messageOf(error) });

@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { solve } from '@/engine';
+import type { ProgressCurves, ProgressCurvesInput } from '@/data/schedule-types';
 import { createEngineClient, EngineClientError, type WorkerLike } from '@/engine/client';
+import { progressCurves } from '@/engine/analysis/curves';
 import { splitPeriod } from '@/engine/analysis/split';
-import { calculatedDocument } from '@/engine/analysis/testing';
+import { calculatedDocument, importedActivity, importedDocument } from '@/engine/analysis/testing';
 import { compareSchedules } from '@/engine/compare';
 import { progressAsPlanned } from '@/engine/progress-update';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
@@ -179,6 +181,51 @@ describe('engine client', () => {
     const split = { ok: true as const, progress: 480, planChanges: -960, engineFinishGap: 0 };
     worker.onmessage?.({ data: { id: request.id, ok: true, op: 'splitPeriod', split } });
     await expect(pending).resolves.toEqual(split);
+    client.dispose();
+  });
+
+  it('draws the progress curves in-thread (Release 2 R18–R22)', async () => {
+    const document = importedDocument('2026-01-07T08:00', [
+      importedActivity('A', '2026-01-05T08:00', '2026-01-09T17:00', 0, { originalDuration: 2400 }),
+    ]);
+    const input: ProgressCurvesInput = {
+      reference: document,
+      to: document,
+      points: [],
+      analysisCalendar: document.calendars[0]!,
+    };
+    const client = createEngineClient({ createWorker: () => null });
+    const curves = await client.progressCurves(input);
+    expect(curves).toEqual(progressCurves(input));
+    expect(curves).toMatchObject({ totalWeight: 2400, deviation: { plannedEarly: 40 } });
+    client.dispose();
+  });
+
+  it('returns the progress curves from a worker reply (Release 2 R18–R22)', async () => {
+    const worker = fakeWorker();
+    const client = createEngineClient({ createWorker: () => worker });
+    const doc = makeDocument();
+    const pending = client.progressCurves({
+      reference: doc,
+      to: doc,
+      points: [],
+      analysisCalendar: doc.calendars[0]!,
+    });
+    const request = worker.sent[0] as { id: number; op: string };
+    expect(request.op).toBe('progressCurves');
+    const curves: ProgressCurves = {
+      samples: [],
+      hasLateDates: false,
+      totalWeight: 0,
+      forecastStart: null,
+      deviation: null,
+      members: [],
+      bei: null,
+      dueNotFinished: [],
+      dueNotFinishedTotal: 0,
+    };
+    worker.onmessage?.({ data: { id: request.id, ok: true, op: 'progressCurves', curves } });
+    await expect(pending).resolves.toEqual(curves);
     client.dispose();
   });
 

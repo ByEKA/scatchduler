@@ -17,6 +17,7 @@ import {
   workingMinutesBetween,
   type CompiledCalendar,
 } from '@/engine/calendar';
+import { compareCodes } from '@/engine/compare';
 import { toMinutes } from '@/engine/time';
 
 /** How many activities the float erosion lists at most (R17). */
@@ -59,11 +60,6 @@ function activityCalendars(
     cache.set(calendar.id, value);
     return value;
   };
-}
-
-function compareCodes(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
 }
 
 /** Orders rows by their finish now, earliest first, then by code; rows without a finish last. */
