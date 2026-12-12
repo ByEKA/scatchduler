@@ -52,7 +52,7 @@ The spec leaves these open, or needs them made precise. They are this plan's cal
    - **A ≥ P(S):** T = the earliest t ≥ S with P(t) ≥ A, so a plan that is flat at A reads 0, not "behind".
    - **A < P(S) and A > 0:** T = the earliest t with P(t) ≥ A, as R22 says.
    - **A = 0 < P(S):** T = the last time P(t) is 0, which is the plan's start.
-3. **Curve sampling range (R19).** It runs from the earliest of the reference's shown starts, To's shown starts and the members' status dates. It runs to the latest of the reference's late (or shown) finishes, To's forecast finish and the members' status dates. Member digests don't carry the shape of every activity, so their status dates stand in for "the members".
+3. **Curve sampling range (R19).** It runs from the earliest of the reference's shown starts, To's shown starts and the members' status dates. It runs to the latest of the reference's late (or shown) finishes, To's forecast finish and the members' status dates. Member digests don't carry the shape of every activity, so their status dates stand in for "the members". Task 6 widened it (spec D24): it also takes in the reference's late starts and the start and end of every planned span.
 4. **Singular forms.**
    - **Counts** (R11): the singular for 1, as in "1 duration change" and "1 logic change".
    - **Sentence 6** (R29): "1 is finished".
