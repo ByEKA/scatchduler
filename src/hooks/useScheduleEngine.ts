@@ -17,6 +17,12 @@ import type {
 } from '@/data/schedule-types';
 import { createEngineClient, type EngineClient } from '@/engine/client';
 
+/** The engine requests the Dashboard's analyses use (Release 2 spec §5.3). */
+export type AnalysisEngine = Pick<
+  ReturnType<typeof useScheduleEngine>,
+  'solve' | 'versionDigest' | 'analyzePeriod' | 'finishMovements' | 'splitPeriod' | 'progressCurves'
+>;
+
 /**
  * Owns a single lazily created CPM `EngineClient` (Web Worker or jsdom in-thread fallback),
  * supplies `calculatedAt` timestamps from the hook layer, tracks `isCalculating`, and disposes

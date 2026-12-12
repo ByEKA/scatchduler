@@ -70,6 +70,35 @@ export const queryKeys = {
     revision: number | undefined,
     statusDate: ISODate | null,
   ) => ['compared-schedule-solve', scheduleId, revision, statusDate] as const,
+  // The Dashboard's analyses (Release 2 spec §5.3, R25). A stamp is `memberStamp(schedule)`:
+  // `${id}@${dataRevision}@${statusDate ?? ''}`, so a key changes whenever a member's stored
+  // document or its row's status date does. `calendarStamp` is the latest member's stamp: the
+  // analysis calendar is that member's default calendar (R6).
+  /**
+   * One member's version digest (§5.1), by its stamp. Switching tabs or periods never reloads it;
+   * the document read for it isn't kept.
+   */
+  analysisDigest: (stamp: string) => ['analysis', 'digest', stamp] as const,
+  /** One member's document as the analyses read it (R2, D15), for the split and the curves. */
+  analysisDocument: (stamp: string) => ['analysis', 'document', stamp] as const,
+  /** Every member's finish movement since the reference (R8), by the members' stamps in order. */
+  analysisMovements: (stamps: readonly string[]) => ['analysis', 'movements', ...stamps] as const,
+  /** The analysis of the period From → To (R8, R10–R12, R15, R17). */
+  periodAnalysis: (fromStamp: string, toStamp: string, calendarStamp: string) =>
+    ['analysis', 'period', fromStamp, toStamp, calendarStamp] as const,
+  /** The progress and plan changes of the period From → To (R13). */
+  periodSplit: (fromStamp: string, toStamp: string, calendarStamp: string) =>
+    ['analysis', 'split', fromStamp, toStamp, calendarStamp] as const,
+  /**
+   * The progress curves of To against the reference (R18–R22). `pointsStamp` joins the stamps of
+   * the members that give a point on the curve (R20).
+   */
+  progressCurves: (
+    referenceStamp: string,
+    toStamp: string,
+    pointsStamp: string,
+    calendarStamp: string,
+  ) => ['analysis', 'curves', referenceStamp, toStamp, pointsStamp, calendarStamp] as const,
   /** Prefix of every program query. */
   allPrograms: () => ['programs'] as const,
   /** The programs of one workspace. */

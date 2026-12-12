@@ -61,6 +61,41 @@ async function parseAndMaterializeImport(
 }
 
 /**
+ * Loads a schedule's document as a viewer would load it, and never writes (Release 2 R2, §5.3):
+ * - stored data → the stored snapshot and its revision; throws when the snapshot is missing;
+ * - a blank schedule without data → an in-memory blank document, revision 0;
+ * - an import with a mapping but no data → parsed in memory and never stored, revision 0;
+ * - an import without a mapping → throws.
+ *
+ * The document passes through `normalizeScheduleDocument` (Release 1 R4), as `useScheduleDocument`
+ * gives it. The Dashboard loads its members with it, outside React.
+ */
+export async function loadScheduleDocument(
+  repository: DataRepository,
+  schedule: Schedule,
+): Promise<{ document: ScheduleDocument; dataRevision: number }> {
+  if (schedule.hasScheduleData) {
+    const result = await repository.getScheduleDocument(schedule.id);
+    if (result.document === null) {
+      throw new Error('Schedule snapshot could not be loaded.');
+    }
+    return {
+      document: normalizeScheduleDocument(result.document),
+      dataRevision: result.dataRevision,
+    };
+  }
+  if (schedule.source === 'blank') {
+    const document = await createBlankScheduleDocument(schedule.statusDate);
+    return { document: normalizeScheduleDocument(document), dataRevision: 0 };
+  }
+  if (!schedule.hasImportMapping) {
+    throw new Error('Import mapping is unavailable for this schedule.');
+  }
+  const document = await parseAndMaterializeImport(repository, schedule);
+  return { document: normalizeScheduleDocument(document), dataRevision: 0 };
+}
+
+/**
  * Loads or materializes a schedule's `ScheduleDocument` according to its state and caller role
  * (P4 spec §4.2, §7.2):
  * - Materialized schedule → fetches gzipped snapshot from `schedule-data`
@@ -111,13 +146,8 @@ export function useScheduleDocument(
     // This tab's own saves cache their revision first, so only a revision saved elsewhere waits.
     enabled: isMaterialized && !editing,
     placeholderData: editing ? keepPreviousData : undefined,
-    queryFn: async () => {
-      const result = await repository.getScheduleDocument(schedule!.id);
-      if (result.document === null) {
-        throw new Error('Schedule snapshot could not be loaded.');
-      }
-      return { document: result.document, dataRevision: result.dataRevision };
-    },
+    // The viewer path for a stored document (enabled only when the schedule has data).
+    queryFn: () => loadScheduleDocument(repository, schedule!),
   });
 
   const prepareQuery = useQuery({
