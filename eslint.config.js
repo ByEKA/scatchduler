@@ -161,6 +161,8 @@ export default defineConfig([
     'coverage',
     'playwright-report',
     'test-results',
+    // Wrangler's local state and generated bundles (`wrangler dev`).
+    '.wrangler',
     'src/components/ui',
     'src/data/supabase/database.types.ts',
     // Deno code (P2 spec §12); logic.ts next to it is linted.

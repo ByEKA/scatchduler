@@ -123,7 +123,7 @@ Integration and e2e runs add their own accounts and workspaces (such as "E2E cre
 
 ### Production
 
-`docs/runbooks/production.md` is the checklist for Supabase Cloud (Frankfurt) and Cloudflare Pages. The results of every check, the owner checklist and the open items are in `docs/superpowers/plans/2026-10-15-phase2-verification.md`.
+`docs/runbooks/production.md` is the checklist for Supabase Cloud (Frankfurt) and Cloudflare Workers static assets (`wrangler.jsonc`). The results of every check, the owner checklist and the open items are in `docs/superpowers/plans/2026-10-15-phase2-verification.md`.
 
 ## Docs
 

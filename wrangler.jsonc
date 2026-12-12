@@ -1,0 +1,13 @@
+// Cloudflare Workers static assets: the app is served from the Vite build in dist/ with no Worker
+// script. The build needs the production VITE_* variables listed in docs/runbooks/production.md.
+{
+  "name": "scatchduler",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths get index.html with 200 so React Router can route them, as on Cloudflare Pages.
+    "not_found_handling": "single-page-application",
+  },
+}

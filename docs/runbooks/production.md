@@ -1,6 +1,6 @@
 # Production runbook
 
-How to put the app into production on Supabase Cloud and Cloudflare Pages (P2 spec §10). Work through the checklist in order, then fill in the [Record](#record) section. Keep the project URL, publishable key and secret key in a password manager; the secret key never goes into a `VITE_*` variable, a committed file or Cloudflare Pages.
+How to put the app into production on Supabase Cloud and Cloudflare Workers static assets (P2 spec §10). §10 names Cloudflare Pages; the owner moved the app to Workers on 2026-12-12 because `*.pages.dev` is blocked in Turkey. Work through the checklist in order, then fill in the [Record](#record) section. Keep the project URL, publishable key and secret key in a password manager; the secret key never goes into a `VITE_*` variable, a committed file or Cloudflare.
 
 Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's origin (for example `https://app.example.com`, no trailing slash).
 
@@ -11,7 +11,7 @@ Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's 
 - [ ] **2. Auth.**
   - Disable sign-ups.
   - Site URL = the canonical app URL.
-  - Redirect URLs: `{app}/**` for every host the app is served from (the custom domain and, if it's used, the `pages.dev` host).
+  - Redirect URLs: `{app}/**` for every host the app is served from (the custom domain and, if it's used, the `workers.dev` host).
   - Email link lifetime: 86400 s.
   - Password: minimum 10 characters, letters and digits required.
   - **Google:** in Google Cloud, configure the OAuth consent screen (basic scopes `openid`, `email`, `profile`) and a Web client whose authorized redirect URI is the project's `/auth/v1/callback` URL (`https://<ref>.supabase.co/auth/v1/callback`). Paste its client ID and secret into the Google provider.
@@ -47,13 +47,15 @@ Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's 
 
     The response has no `Access-Control-Allow-Origin` header.
 
-- [ ] **5. Cloudflare Pages.**
-  - Connect the GitHub repository. Build command `npm run build`, output directory `dist`, environment variable `NODE_VERSION=22`.
-  - Production variables: `VITE_DATA_SOURCE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_GOOGLE_SIGN_IN=true`.
-  - Preview variables: `VITE_DATA_SOURCE=mock`.
-  - Pages serves `index.html` for unknown paths when the build has no `404.html`, so no redirect rule is needed.
+- [ ] **5. Cloudflare Workers (static assets).**
+  - `wrangler.jsonc` serves the build in `dist` from the Worker `scatchduler`, with no Worker script.
+  - Workers & Pages → `scatchduler` → Settings → Build: connect the GitHub repository. Build command `npm run build`, deploy command `npx wrangler deploy`.
+  - Turn off builds for non-production branches, so no preview is built with the production variables (D9 keeps previews off production data).
+  - Build variables: `NODE_VERSION=22`, `VITE_DATA_SOURCE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_GOOGLE_SIGN_IN=true`.
+  - Custom domain: Settings → Domains & Routes → Add → Custom domain. The domain's DNS must be on Cloudflare.
+  - `wrangler.jsonc` sets `assets.not_found_handling` to `single-page-application`, so unknown paths get `index.html` with status 200.
   - `public/_headers` sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. The policy allows no inline scripts, so the theme script is loaded from `/theme-init.js`.
-- [ ] **6. GitHub.** Protect `main` so CI must pass before merging (Pages deploys every push to `main`).
+- [ ] **6. GitHub.** Protect `main` so CI must pass before merging (Workers Builds deploys every push to its production branch).
 - [ ] **7. First owner.** Dashboard → Authentication → Users → Invite user → your email; accept the invitation; create the team workspace; invite the others from the Members dialog.
 - [ ] **8. Smoke test.**
   - Invite a second account and accept it.
@@ -86,5 +88,5 @@ The owner fills this in after the first deployment and copies V1(d) and V6 into 
 |---|---|---|---|
 | S4 | Google sign-in works for an invited email and is refused for an uninvited one | | |
 | V1(d) | Google sign-in with an invited email links to that account and confirms it; an uninvited Google account is refused with `error_code=signup_disabled` | | |
-| V6 | Cloudflare Pages serves the SPA fallback and applies `public/_headers` | | |
+| V6 | The Cloudflare Worker (static assets) serves the SPA fallback and applies `public/_headers` | | |
 | S8 | This runbook executed end to end | | |

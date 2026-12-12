@@ -2,9 +2,9 @@
 
 A trimmed version of `docs/runbooks/production.md` for a small first pilot. It leaves out Google sign-in and custom SMTP: the owner creates the accounts, so no email has to be sent. Use `production.md` once the app is opened to people beyond the pilot.
 
-Replace `<ref>` with the Supabase project ref (the part before `.supabase.co`) and `<app origin>` with the Cloudflare Pages address, for example `https://appname.pages.dev`, with no trailing slash.
+Replace `<ref>` with the Supabase project ref (the part before `.supabase.co`) and `<app origin>` with the app's address, with no trailing slash. Until a custom domain is added, that is the Worker's `workers.dev` address, for example `https://scatchduler.<account>.workers.dev`.
 
-**Secrets.** Keep the database password and the secret key in a password manager. Neither goes into a `VITE_*` variable, a committed file or Cloudflare Pages. The publishable key may go into Pages: it is meant for the browser.
+**Secrets.** Keep the database password and the secret key in a password manager. Neither goes into a `VITE_*` variable, a committed file or Cloudflare. The publishable key may go into the Worker's build variables: it is meant for the browser.
 
 ## Checklist
 
@@ -28,15 +28,16 @@ Replace `<ref>` with the Supabase project ref (the part before `.supabase.co`) a
   - `link` asks for the database password; type it yourself.
   - After `db push`, Storage lists the private buckets `project-covers`, `schedule-imports` and `schedule-data`.
 
-- [ ] **3. Cloudflare Pages.**
-  - Connect the GitHub repository and set the production branch to `production`.
-  - Build: command `npm run build`, output directory `dist`, variable `NODE_VERSION=22`.
-  - Production variables:
+- [ ] **3. Cloudflare Workers (static assets).** `wrangler.jsonc` serves the build in `dist` from the Worker `scatchduler`, with no Worker script: unknown paths get `index.html`, and `public/_headers` applies. The app doesn't use Cloudflare Pages because `*.pages.dev` is blocked in Turkey (since 2025-11-25) and `*.workers.dev` isn't (checked 2026-12-12, when the owner moved the app to Workers).
+  - Workers & Pages → `scatchduler` → Settings → Build: connect the GitHub repository with the production branch `production`, build command `npm run build` and deploy command `npx wrangler deploy`.
+  - Turn off builds for non-production branches, so no preview is built with the production variables (P2 spec D9 keeps previews off production data).
+  - Build variables (under Settings → Build, not the runtime variables):
+    - `NODE_VERSION=22`
     - `VITE_DATA_SOURCE=supabase`
     - `VITE_SUPABASE_URL=https://<ref>.supabase.co`
     - `VITE_SUPABASE_PUBLISHABLE_KEY` (from Settings → API keys)
     - `VITE_GOOGLE_SIGN_IN=false`
-  - Once the Pages address is known, put it in step 1's Site URL and in step 2's `ALLOWED_ORIGINS`.
+  - The address is listed under Settings → Domains & Routes. Put it in step 1's Site URL and in step 2's `ALLOWED_ORIGINS`.
 
 - [ ] **4. Accounts.**
   - Create your own account first: Authentication → Users → Add user → Create new user, with your email, a password and Auto Confirm User.
@@ -57,6 +58,6 @@ Replace `<ref>` with the Supabase project ref (the part before `.supabase.co`) a
 
 ## Keeping the pilot up to date
 
-- **Releases.** Pages deploys the `production` branch, so work in progress on `main` doesn't reach the pilot. When a release is complete, `production` is moved forward to `main`.
+- **Releases.** Workers Builds deploys the `production` branch, so work in progress on `main` doesn't reach the pilot. When a release is complete, `production` is moved forward to `main`.
 - **Database.** A release that adds migrations needs `npx supabase db push` before `production` moves.
 - **Free plan.** The project pauses after a week without activity, and backups are limited. Check Supabase's plan page if the pilot data matters.
