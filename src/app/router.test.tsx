@@ -45,6 +45,7 @@ describe('routes', () => {
     });
     expect(within(screen.getByRole('main')).getByText('001')).toBeInTheDocument();
     expect(heading).toBeInTheDocument();
+    expect(screen.queryByText('This area is part of a later phase.')).not.toBeInTheDocument();
   });
 
   it('shows Not found for unknown routes and unknown projects', async () => {

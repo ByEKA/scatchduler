@@ -2,10 +2,10 @@ import { Navigate } from 'react-router';
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from '@/auth/RequireAuth';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
-import { ProjectPlaceholderPage } from '@/components/common/ProjectPlaceholderPage';
 import { AppShell } from '@/components/layout/AppShell';
 import { AcceptInvitePage } from '@/pages/AcceptInvitePage';
 import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
+import { DashboardPage } from '@/pages/DashboardPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { HomePage } from '@/pages/HomePage';
 import { LibraryPage } from '@/pages/LibraryPage';
@@ -40,10 +40,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'assets', element: <PlaceholderPage title="Assets" /> },
       { path: 'w/:workspaceId/projects', element: <ProjectsPage /> },
       { path: 'w/:workspaceId/p/:projectId/files', element: <ProjectFilesPage /> },
-      {
-        path: 'w/:workspaceId/p/:projectId/dashboard',
-        element: <ProjectPlaceholderPage section="Dashboard" />,
-      },
+      { path: 'w/:workspaceId/p/:projectId/dashboard/:tab?', element: <DashboardPage /> },
       { path: 'w/:workspaceId/p/:projectId/schedule', element: <SchedulePage /> },
       { path: 'settings/profile', element: <PlaceholderPage title="Profile" /> },
       { path: 'settings/billing', element: <PlaceholderPage title="Billing" /> },

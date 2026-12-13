@@ -80,7 +80,8 @@ export function CurrentContextProvider({ children }: { children: ReactNode }): R
   // useMatch works from a layout route, where useParams() would not see the child route's params.
   const workspaceMatch = useMatch('/w/:workspaceId/*');
   const projectMatch = useMatch('/w/:workspaceId/p/:projectId/*');
-  const sectionMatch = useMatch('/w/:workspaceId/p/:projectId/:section');
+  // The section is the first segment after the project; the Dashboard adds its tab after it.
+  const sectionMatch = useMatch('/w/:workspaceId/p/:projectId/:section/*');
   const urlWorkspaceId = workspaceMatch?.params.workspaceId;
   const urlProjectId = projectMatch?.params.projectId;
   const section = sectionMatch?.params.section;

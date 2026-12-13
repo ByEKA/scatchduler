@@ -75,6 +75,26 @@ describe('useCurrentContext', () => {
     );
   });
 
+  it("opens the new project's Dashboard when switching projects on a Dashboard tab", async () => {
+    const dl = createTestDataLayer();
+    const db = dl.store.read();
+    const personal = db.workspaces[0]!;
+    const riverside = db.projects.find((p) => p.code === '001')!;
+    const harbor = db.projects.find((p) => p.code === '003')!;
+    const { user } = renderWithProviders(<Probe />, {
+      route: `/w/${personal.id}/p/${riverside.id}/dashboard/delays`,
+      path: '/w/:workspaceId/p/:projectId/dashboard/:tab?',
+      dataLayer: dl,
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('ctx')).toHaveTextContent('ready|My workspace|001'),
+    );
+    await user.click(screen.getByRole('button', { name: 'pick 003' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      new RegExp(`^/w/${personal.id}/p/${harbor.id}/dashboard$`),
+    );
+  });
+
   it('opens the projects page of a newly picked workspace', async () => {
     const dl = createTestDataLayer();
     const team = dl.store.read().workspaces[1]!;
