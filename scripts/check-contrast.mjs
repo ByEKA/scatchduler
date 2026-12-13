@@ -21,6 +21,7 @@ export const TOKEN_PAIRS = [
   ['--link', ['--card'], TEXT],
   ['--link', ['--background'], TEXT],
   ['--primary-foreground', ['--primary'], TEXT],
+  ['--logo-link', ['--primary'], NON_TEXT],
   ['--warning-foreground', ['--warning-bg', '--card'], TEXT],
   ['--destructive', ['--card'], TEXT],
   ['--ring', ['--card'], NON_TEXT],

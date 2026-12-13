@@ -23,6 +23,8 @@
   --popover-foreground: #18181b;
   --primary: var(--brand-600);
   --primary-foreground: #ffffff;
+  /* The logo's link lines on the --brand-600 tile, the same in both themes (BrandLogo). */
+  --logo-link: #000000;
   --secondary: #f0f0f2;
   --secondary-foreground: #18181b;
   --muted: #f0f0f2;
@@ -142,6 +144,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-logo-link: var(--logo-link);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

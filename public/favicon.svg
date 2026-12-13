@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <!-- The BrandLogo mark on the --brand-600 tile; change both if the brand color changes. -->
+  <!-- The BrandLogo mark on the --brand-600 tile, links in --logo-link; change both if the brand colors change. -->
   <rect width="24" height="24" rx="5" fill="#4f46e5"/>
   <g transform="translate(2 2) scale(1.25)">
+    <g fill="none" stroke="#000" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5.5 3H3V8"/>
+      <path d="M13 8V13H10.5"/>
+    </g>
     <g fill="#fff">
       <rect x="5" y="2" width="9" height="2" rx="1"/>
       <rect x="2" y="7" width="12" height="2" rx="1"/>
       <rect x="2" y="12" width="9" height="2" rx="1"/>
-    </g>
-    <g fill="none" stroke="#fff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M5.5 3H3V8"/>
-      <path d="M13 8V13H10.5"/>
     </g>
   </g>
 </svg>
