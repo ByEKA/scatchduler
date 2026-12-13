@@ -18,7 +18,7 @@ async function invite(email: string, data?: Record<string, string>) {
   expect(error).toBeNull();
   return {
     userId: created.user!.id,
-    mail: await waitForEmail(stack.mailUrl, email, { after, subject: "You're invited to AppName" }),
+    mail: await waitForEmail(stack.mailUrl, email, { after, subject: "You're invited to Scatchduler" }),
   };
 }
 
@@ -51,7 +51,7 @@ describe('local stack assumptions (P2 spec §11)', () => {
 
   it('V5: an invite without metadata uses the generic sentence', async () => {
     const { mail } = await invite(unique());
-    expect(mail.html).toContain("You've been invited to join AppName.");
+    expect(mail.html).toContain("You've been invited to join Scatchduler.");
   });
 
   it('V1(b): re-inviting an unconfirmed account sends a fresh link with the new metadata', async () => {
@@ -111,7 +111,7 @@ describe('local stack assumptions (P2 spec §11)', () => {
     await pkceClient().auth.resetPasswordForEmail(email);
     const mail = await waitForEmail(stack.mailUrl, email, {
       after,
-      subject: 'Reset your AppName password',
+      subject: 'Reset your Scatchduler password',
     });
     const otherBrowser = pkceClient(); // fresh storage: no code verifier from the request
     expect(

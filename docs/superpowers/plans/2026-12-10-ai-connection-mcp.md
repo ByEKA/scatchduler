@@ -2452,7 +2452,7 @@ describe('the MCP server (R9, R23)', () => {
 
   it('keeps the server instructions fixed (R23)', () => {
     expect(SERVER_INSTRUCTIONS).toBe(
-      'Read-only access to the construction schedules this connection may read in AppName. Start with list_projects, then list_schedules. Answers use the same calculations as the app. Nothing here changes data, and what_if results are never saved.',
+      'Read-only access to the construction schedules this connection may read in Scatchduler. Start with list_projects, then list_schedules. Answers use the same calculations as the app. Nothing here changes data, and what_if results are never saved.',
     );
   });
 });
@@ -2859,7 +2859,7 @@ describe('get_schedule_overview (R12, R20, R31)', () => {
     const result = await callTool(getScheduleOverview, { schedule_id: HARBOR.update2Id }, { world });
     expect(result).toMatchObject({
       isError: true,
-      content: [{ text: 'Update 2 has no stored data yet. Open it once in AppName so its data is stored.' }],
+      content: [{ text: 'Update 2 has no stored data yet. Open it once in Scatchduler so its data is stored.' }],
     });
   });
 
@@ -2867,7 +2867,7 @@ describe('get_schedule_overview (R12, R20, R31)', () => {
     const world = harborWorld();
     update2(world).failure = 'too_large';
     const result = await callTool(getScheduleOverview, { schedule_id: HARBOR.update2Id }, { world });
-    expect(result.content[0]!.text).toBe('This schedule is too large for the AI connection; use the Dashboard in AppName.');
+    expect(result.content[0]!.text).toBe('This schedule is too large for the AI connection; use the Dashboard in Scatchduler.');
   });
 
   it("says stored data couldn't be read (R30)", async () => {
@@ -2878,7 +2878,7 @@ describe('get_schedule_overview (R12, R20, R31)', () => {
   });
 });
 ```
-(The copy uses `brand.name`; the tests read `'AppName'` because that is today's placeholder. If the brand changes, these strings change with it.)
+(The copy uses `brand.name`; the tests read `'Scatchduler'`, the product name since 2026-12-13. If the brand changes, these strings change with it.)
 
 `supabase/functions/mcp/tools/reach.test.ts`:
 ```ts

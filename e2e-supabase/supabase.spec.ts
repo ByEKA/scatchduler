@@ -57,7 +57,7 @@ test('an invited person accepts and lands in the team workspace', async ({ page,
 
   const mail = await waitForEmail(stack.mailUrl, email, {
     after: sentAfter,
-    subject: "You're invited to AppName",
+    subject: "You're invited to Scatchduler",
   });
   const context = await browser.newContext({ baseURL: 'http://localhost:4174' });
   const invitee = await context.newPage();

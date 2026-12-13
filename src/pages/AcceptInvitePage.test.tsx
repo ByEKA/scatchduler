@@ -28,7 +28,7 @@ describe('AcceptInvitePage', () => {
       path: '/accept-invite',
       dataLayer,
     });
-    expect(await screen.findByRole('heading', { name: 'Welcome to AppName' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Scatchduler' })).toBeInTheDocument();
     expect(screen.getByText('Next time you can also continue with Google.')).toBeInTheDocument();
     expect(verify).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText('First name'), ' Ada ');

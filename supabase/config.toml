@@ -246,11 +246,11 @@ otp_expiry = 86400
 
 # Uncomment to customize email template
 [auth.email.template.invite]
-subject = "You're invited to AppName"
+subject = "You're invited to Scatchduler"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
-subject = "Reset your AppName password"
+subject = "Reset your Scatchduler password"
 content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize notification email template

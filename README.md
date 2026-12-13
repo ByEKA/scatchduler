@@ -2,7 +2,7 @@
 
 A web app for planning construction schedules, built as our own product and used first as a lab tool. Phase 1 is the signed-in app shell (top bar and collapsible sidebar) and the Home screen: create or import a schedule, create a project, reopen recent projects, see schedules shared with you, switch workspace and tick off pending tasks. Phase 2 adds a Supabase backend (Postgres, Auth, Storage and one Edge Function) behind the same components: invite-only accounts with password or Google sign-in, workspace members with three roles, and workspace isolation enforced by the database. The app runs on either data layer: a mock stored in `localStorage` (the default) or Supabase.
 
-The product name ("AppName") and the indigo brand color are placeholders. Change them in `src/config/brand.ts` and the six `--brand-*` values in `src/index.css`.
+The product name is Scatchduler (`src/config/brand.ts`). The indigo brand color is a placeholder: change the six `--brand-*` values in `src/index.css`, and the tile color in `public/favicon.svg`.
 
 ## Prerequisites
 

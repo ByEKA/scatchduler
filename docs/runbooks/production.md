@@ -16,8 +16,8 @@ Replace `<ref>` with the Supabase project ref and `<app origin>` with the app's 
   - Password: minimum 10 characters, letters and digits required.
   - **Google:** in Google Cloud, configure the OAuth consent screen (basic scopes `openid`, `email`, `profile`) and a Web client whose authorized redirect URI is the project's `/auth/v1/callback` URL (`https://<ref>.supabase.co/auth/v1/callback`). Paste its client ID and secret into the Google provider.
 - [ ] **3. Email.** Set up custom SMTP with a sender domain that has SPF and DKIM. Paste the templates from `supabase/templates/*.html` and their subjects:
-  - Invite (`invite.html`): "You're invited to AppName"
-  - Recovery (`recovery.html`): "Reset your AppName password"
+  - Invite (`invite.html`): "You're invited to Scatchduler"
+  - Recovery (`recovery.html`): "Reset your Scatchduler password"
 - [ ] **4. Database and Edge Function.**
 
   ```bash
