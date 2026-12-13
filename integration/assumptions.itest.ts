@@ -18,7 +18,10 @@ async function invite(email: string, data?: Record<string, string>) {
   expect(error).toBeNull();
   return {
     userId: created.user!.id,
-    mail: await waitForEmail(stack.mailUrl, email, { after, subject: "You're invited to Scatchduler" }),
+    mail: await waitForEmail(stack.mailUrl, email, {
+      after,
+      subject: "You're invited to Scatchduler",
+    }),
   };
 }
 
