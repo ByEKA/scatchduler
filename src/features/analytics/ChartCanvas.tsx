@@ -1,6 +1,6 @@
 import { Table2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactElement } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactElement, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ChartBox, ChartLayout, ChartPoint } from '@/features/analytics/charts/axes';
 import { readChartTheme, type ChartTheme } from '@/features/analytics/charts/chart-theme';
@@ -19,6 +19,12 @@ export interface ChartCanvasProps {
   height: number;
   render(draw: Draw2D, box: ChartBox, theme: ChartTheme): ChartLayout;
   table: { columns: string[]; rows: string[][] };
+  /**
+   * The chart's own controls (such as the finish trend's milestone picker): drawn at the start of
+   * the control row, opposite the Table toggle, and placed after the heading so they read as part
+   * of the chart.
+   */
+  controls?: ReactNode;
 }
 
 type Render = ChartCanvasProps['render'];
@@ -61,7 +67,13 @@ function tooltipStyle(point: ChartPoint, width: number, height: number): CSSProp
  * (ArrowRight and ArrowLeft move between points, Home and End jump to the ends, Escape hides it).
  * The canvas draws the title itself, as the PDF does, so the heading is for screen readers.
  */
-export function ChartCanvas({ title, height, render, table }: ChartCanvasProps): ReactElement {
+export function ChartCanvas({
+  title,
+  height,
+  render,
+  table,
+  controls,
+}: ChartCanvasProps): ReactElement {
   const { theme: themeName } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -187,6 +199,9 @@ export function ChartCanvas({ title, height, render, table }: ChartCanvasProps):
     <div ref={containerRef} className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center justify-end gap-2">
         <h3 className="sr-only">{title}</h3>
+        {controls !== undefined && (
+          <div className="mr-auto flex min-w-0 items-center gap-2">{controls}</div>
+        )}
         <Button
           type="button"
           variant={showTable ? 'secondary' : 'outline'}

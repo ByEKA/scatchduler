@@ -115,3 +115,16 @@ it('hides the tooltip when the chart data changes (R30)', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
 });
+
+it("places the chart's controls under its heading, before the Table toggle", async () => {
+  const user = userEvent.setup();
+  render(<ChartCanvas {...twoPoints()} controls={<button type="button">Milestones (2)</button>} />);
+  const heading = screen.getByRole('heading', { name: 'Finish date trend', level: 3 });
+  const control = screen.getByRole('button', { name: 'Milestones (2)' });
+  const toggle = screen.getByRole('button', { name: 'Table' });
+  expect(heading.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(control.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // The controls stay while the table replaces the canvas.
+  await user.click(toggle);
+  expect(screen.getByRole('button', { name: 'Milestones (2)' })).toBeInTheDocument();
+});

@@ -34,7 +34,7 @@ export const CRITICAL_REASON_LABELS: Record<CriticalReason, string> = {
 const MISSING = '—';
 
 /** The schedule's code, trimmed, or "—" without one. */
-function codeText(code: string | null): string {
+export function codeText(code: string | null): string {
   const trimmed = code?.trim() ?? '';
   return trimmed === '' ? MISSING : trimmed;
 }
