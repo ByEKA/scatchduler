@@ -373,6 +373,36 @@ function ScheduleEditorWorkspace({
     [editor, handleGanttScrollTop, visibleRows],
   );
 
+  // Release 2 R28: a Dashboard link names an activity (`?activity={id}`). The editor mounts once
+  // the document is ready; the activity is then selected, once per schedule and activity, while
+  // rendering (the editor's selection is this component's state), and an id the document doesn't
+  // have is ignored. The effect below scrolls the row into view.
+  const [searchParams] = useSearchParams();
+  const linkedActivityId = searchParams.get('activity');
+  const [linkedActivity, setLinkedActivity] = useState<{
+    scheduleId: string;
+    activityId: string;
+  } | null>(null);
+  if (
+    linkedActivityId !== null &&
+    (linkedActivity?.scheduleId !== schedule.id || linkedActivity.activityId !== linkedActivityId)
+  ) {
+    setLinkedActivity({ scheduleId: schedule.id, activityId: linkedActivityId });
+    if (editor.document.activities.some((activity) => activity.id === linkedActivityId)) {
+      editor.jumpToActivity(linkedActivityId);
+    }
+  }
+  // Scrolls the grid to the linked row once per link; the grid's scroll event moves the Gantt.
+  const scrolledLinkRef = useRef<object | null>(null);
+  useEffect(() => {
+    if (linkedActivity === null || scrolledLinkRef.current === linkedActivity) return;
+    const grid = gridScrollRef.current;
+    if (grid === null) return;
+    scrolledLinkRef.current = linkedActivity;
+    const index = visibleRows.findIndex((row) => row.key === `act:${linkedActivity.activityId}`);
+    if (index >= 0) grid.scrollTop = Math.max(0, (index - 2) * SCHEDULE_ROW_HEIGHT);
+  }, [linkedActivity, visibleRows]);
+
   const selectAndScrollToWbs = useCallback(
     (wbsId: string) => {
       editor.selectKey(`wbs:${wbsId}`);

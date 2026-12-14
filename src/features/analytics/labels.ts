@@ -55,8 +55,14 @@ export function noticeText(notice: AnalysisNotice): string {
   }
 }
 
+/** Orders codes by their UTF-16 code units, as the analyses' lists do. */
+export function compareCodes(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 /** The engine's message without its own final full stop, so the sentence never ends in "..". */
-function withoutFinalStop(message: string): string {
+export function withoutFinalStop(message: string): string {
   return message.trim().replace(/\.$/, '');
 }
 

@@ -3,7 +3,7 @@
 // no React.
 import type { CurveDeviation, PeriodSplit, ProgressCurves, WallClock } from '@/data/schedule-types';
 import type { DashboardData } from '@/features/analytics/dashboard-data';
-import { codeText, formatPercentValue, wholeDays } from '@/features/analytics/labels';
+import { codeText, compareCodes, formatPercentValue, wholeDays } from '@/features/analytics/labels';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 
 /** What the sentences (R29) and the Overview's tiles (R27) read. Figures are working minutes. */
@@ -35,12 +35,6 @@ function dayCount(days: number): string {
 /** "{n} days later" (negative minutes) or "{n} days earlier" (R6: negative means later). */
 function daysLaterOrEarlier(minutes: number, days: number): string {
   return `${dayCount(days)} ${minutes < 0 ? 'later' : 'earlier'}`;
-}
-
-/** Orders codes by their UTF-16 code units, as the analyses' lists do. */
-function compareCodes(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
 }
 
 /** Sentence 1: the period's finish movement; `moved` is false when it rounds to 0 days. */

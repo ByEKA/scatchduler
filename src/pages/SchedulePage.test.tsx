@@ -1,9 +1,10 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProgressAsPlannedResult, ScheduleDocument } from '@/data/schedule-types';
 import { solve } from '@/engine';
 import * as engineClient from '@/engine/client';
 import type { EngineClient } from '@/engine/client';
+import { SCHEDULE_ROW_HEIGHT } from '@/features/schedule/rows';
 import { saveFile } from '@/lib/download';
 import { createTestDataLayer, makeSampleScheduleDocument, type TestDataLayer } from '@/test/fakes';
 import { renderApp } from '@/test/render';
@@ -546,4 +547,42 @@ describe('SchedulePage', () => {
       await vi.waitFor(() => expect(statusBar).toHaveTextContent(notice), { timeout: 5000 });
     },
   );
+
+  it('selects the activity a dashboard link names (R28)', async () => {
+    // Harbor's UP-02 with ?scheduleId={UP-02 id}&activity=act:00002, as the other SchedulePage tests render it.
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const up02 = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    // The Progress view has no Predecessors column, so only A1020's own row names A1020.
+    localStorage.setItem(`ui.gridView.${up02.id}`, 'progress');
+    renderApp(
+      `/w/${harbor.workspaceId}/p/${harbor.id}/schedule?scheduleId=${up02.id}&activity=act:00002`,
+      { dataLayer },
+    );
+    const row = await screen.findByRole('row', { name: /A1020/ });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+  });
+
+  it('scrolls the activity a dashboard link names into view (R28)', async () => {
+    // Harbor's UP-02 linked to A1040 (act:00004), far enough down the grid to scroll.
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const up02 = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    // The Progress view has no Predecessors column, so only A1040's own row names A1040.
+    localStorage.setItem(`ui.gridView.${up02.id}`, 'progress');
+    renderApp(
+      `/w/${harbor.workspaceId}/p/${harbor.id}/schedule?scheduleId=${up02.id}&activity=act:00004`,
+      { dataLayer },
+    );
+    const grid = await screen.findByRole('treegrid', { name: 'Schedule activities' });
+    const row = await within(grid).findByRole('row', { name: /A1040/ });
+    // aria-rowindex counts the header row and is 1-based; the grid scrolls the row to the third.
+    const index = Number(row.getAttribute('aria-rowindex')) - 2;
+    expect(index).toBeGreaterThan(2);
+    await waitFor(() => expect(grid.scrollTop).toBe((index - 2) * SCHEDULE_ROW_HEIGHT));
+  });
 });
