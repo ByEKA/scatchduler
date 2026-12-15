@@ -1,18 +1,69 @@
-// Parts the Dashboard's tabs share (Release 2 spec §4.4 R12, §4.6 R16–R17, §4.8 R28): the card and
-// section heading classes, the activity tables and the "Show in schedule" link.
+// Parts the Dashboard's tabs share (Release 2 spec §4.4 R12, §4.6 R16–R17, §4.7 R22, §4.8 R27–R28):
+// the card and section heading classes, the key-figure tiles, the activity tables and the "Show in
+// schedule" link.
 import type { ReactElement, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { FOCUS_OUTLINE_CLASSES } from '@/components/layout/top-bar-parts';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { DashboardData } from '@/features/analytics/dashboard-data';
 import { scheduleLink } from '@/features/analytics/links';
 import { cn } from '@/lib/utils';
+
+/** Stands for a figure that doesn't exist, as when an analysis failed. */
+export { MISSING } from '@/features/analytics/labels';
 
 /** A tab's card: a section or a chart on the card background. */
 export const CARD_CLASSES = 'rounded-lg bg-card p-4 ring-1 ring-edge';
 /** A card's heading. */
 export const SECTION_HEADING_CLASSES = 'text-sm font-semibold';
-/** Stands for a figure that doesn't exist, as when an analysis failed. */
-export const MISSING = '—';
+
+/** A key figure: its label, its value and a sub-line, `''` for none. */
+export interface FigureTile {
+  label: string;
+  value: string;
+  sub: string;
+}
+
+/**
+ * Key figures as tiles (R22, R27): a label and a value each, and the sub-line when it isn't empty.
+ * A tile whose figure is loading shows a skeleton, with `skeletonTestId`, instead of its value.
+ */
+export function FigureTiles({
+  tiles,
+  loading,
+  skeletonTestId,
+}: {
+  tiles: readonly FigureTile[];
+  loading: (label: string) => boolean;
+  skeletonTestId: string;
+}): ReactElement {
+  return (
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {tiles.map((tile) => (
+        <div
+          key={tile.label}
+          className="flex min-w-0 flex-col gap-1 rounded-lg bg-card px-4 py-3 ring-1 ring-edge"
+        >
+          <dt className="text-xs text-muted-foreground">{tile.label}</dt>
+          {loading(tile.label) ? (
+            <dd>
+              <Skeleton data-testid={skeletonTestId} className="h-6 w-20" />
+            </dd>
+          ) : (
+            <>
+              <dd className="text-lg font-semibold tabular-nums">{tile.value}</dd>
+              {tile.sub !== '' && (
+                <dd className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
+                  {tile.sub}
+                </dd>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /**
  * How a column's cells are set: `code` in monospace on one line, `name` wrapping, `figure` (dates

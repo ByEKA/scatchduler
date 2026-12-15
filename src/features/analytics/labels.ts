@@ -1,7 +1,12 @@
 // The Dashboard's wording (Release 2 spec §4.1 R1–R4, §4.3 R7, §4.8 R24): the help text, the tag and
 // reason labels, the notices, the series line, the member labels and the number formats every tab
 // shares. Pure; no React.
-import type { ChangeTag, CriticalReason, VersionDigest } from '@/data/schedule-types';
+import type {
+  ChangeTag,
+  CriticalReason,
+  ProgressCurves,
+  VersionDigest,
+} from '@/data/schedule-types';
 import type { Schedule } from '@/data/types';
 import { formatScheduleDate, formatWorkingDays } from '@/features/schedule/format-schedule';
 import type { AnalysisNotice, LeftOutReason } from '@/hooks/analysis-members';
@@ -31,7 +36,7 @@ export const CRITICAL_REASON_LABELS: Record<CriticalReason, string> = {
 };
 
 /** Stands for a value that doesn't exist: a missing code, date or figure. */
-const MISSING = '—';
+export const MISSING = '—';
 
 /** The schedule's code, trimmed, or "—" without one. */
 export function codeText(code: string | null): string {
@@ -143,4 +148,15 @@ export function formatPercentValue(value: number | null): string {
 export function wholeDays(minutes: number, hoursPerDay: number): number {
   const hours = hoursPerDay > 0 ? hoursPerDay : 8;
   return Math.round(Math.abs(minutes) / (hours * 60));
+}
+
+/**
+ * BEI to two decimals, or "—" without it, and its sub-line "{finished} finished · {due} due", which
+ * is empty when nothing was due (R22, R27).
+ */
+export function beiText(bei: ProgressCurves['bei']): { value: string; sub: string } {
+  return {
+    value: bei === null || bei.value === null ? MISSING : bei.value.toFixed(2),
+    sub: bei !== null && bei.due > 0 ? `${bei.finished} finished · ${bei.due} due` : '',
+  };
 }

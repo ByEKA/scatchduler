@@ -13,6 +13,7 @@ import {
   overviewTileInput,
   overviewTiles,
 } from '@/features/analytics/overview';
+import { FigureTiles } from '@/features/analytics/tab-parts';
 import { useMilestoneChoice } from '@/hooks/useMilestoneChoice';
 
 const CHART_HEIGHT = 280;
@@ -27,32 +28,7 @@ function OverviewTiles({ data }: { data: DashboardData }): ReactElement {
   const loading = (label: string) =>
     (PERIOD_TILES.has(label) && data.period.status === 'loading') ||
     (CURVE_TILES.has(label) && data.curves.status === 'loading');
-  return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-      {tiles.map((tile) => (
-        <div
-          key={tile.label}
-          className="flex min-w-0 flex-col gap-1 rounded-lg bg-card px-4 py-3 ring-1 ring-edge"
-        >
-          <dt className="text-xs text-muted-foreground">{tile.label}</dt>
-          {loading(tile.label) ? (
-            <dd>
-              <Skeleton data-testid="overview-tile-skeleton" className="h-6 w-20" />
-            </dd>
-          ) : (
-            <>
-              <dd className="text-lg font-semibold tabular-nums">{tile.value}</dd>
-              {tile.sub !== '' && (
-                <dd className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
-                  {tile.sub}
-                </dd>
-              )}
-            </>
-          )}
-        </div>
-      ))}
-    </dl>
-  );
+  return <FigureTiles tiles={tiles} loading={loading} skeletonTestId="overview-tile-skeleton" />;
 }
 
 /**

@@ -18,7 +18,8 @@ export interface ChartCanvasProps {
   title: string;
   height: number;
   render(draw: Draw2D, box: ChartBox, theme: ChartTheme): ChartLayout;
-  table: { columns: string[]; rows: string[][] };
+  /** The same data as an HTML table (R30); `caption` names it, the chart's title by default. */
+  table: { columns: string[]; rows: string[][]; caption?: string };
   /**
    * The chart's own controls (such as the finish trend's milestone picker): drawn at the start of
    * the control row, opposite the Table toggle, and placed after the heading so they read as part
@@ -221,7 +222,7 @@ export function ChartCanvas({
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full border-collapse text-left text-xs">
             <caption className="px-3 py-2 text-left text-xs font-semibold text-foreground">
-              {title}
+              {table.caption ?? title}
             </caption>
             <thead>
               <tr className="border-y border-border bg-muted/50 text-muted-foreground">

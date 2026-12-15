@@ -6,7 +6,14 @@ import type { LineChartSpec, LineSeries } from '@/features/analytics/charts/line
 import type { MarkerShape } from '@/features/analytics/charts/axes';
 import type { DashboardData } from '@/features/analytics/dashboard-data';
 import { insightInput, type InsightInput } from '@/features/analytics/insights';
-import { codeText, formatDays, formatPercentValue, memberLabel } from '@/features/analytics/labels';
+import {
+  beiText,
+  codeText,
+  formatDays,
+  formatPercentValue,
+  memberLabel,
+  MISSING,
+} from '@/features/analytics/labels';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { AnalysisMember } from '@/hooks/analysis-members';
 import { MINUTES_PER_DAY, wallClockToCivilMinutes } from '@/lib/civil-date';
@@ -18,8 +25,6 @@ export interface OverviewTileInput extends InsightInput {
   joinedCount: number;
   leftCount: number;
 }
-
-const MISSING = '—';
 
 /**
  * The six tiles of R27, in order, each a label, a value and a sub-line. A missing value is "—".
@@ -51,11 +56,7 @@ export function overviewTiles(
       value: formatDays(deviation?.positionMinutes ?? null, hoursPerDay),
       sub: 'vs baseline plan',
     },
-    {
-      label: 'BEI',
-      value: bei === null || bei.value === null ? MISSING : bei.value.toFixed(2),
-      sub: bei !== null && bei.due > 0 ? `${bei.finished} finished · ${bei.due} due` : '',
-    },
+    { label: 'BEI', ...beiText(bei) },
     {
       label: 'Critical activities',
       value: criticalNow === null ? MISSING : String(criticalNow),
