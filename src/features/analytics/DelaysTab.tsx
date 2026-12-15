@@ -1,9 +1,7 @@
 import { Check, Info } from 'lucide-react';
 import { Fragment, useCallback, useId, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Link } from 'react-router';
 import { POPOVER_SHELL_CLASSES } from '@/components/common/popover-classes';
-import { FOCUS_OUTLINE_CLASSES } from '@/components/layout/top-bar-parts';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -26,16 +24,19 @@ import {
   type ReadySplit,
 } from '@/features/analytics/delays';
 import { CHANGE_TAG_LABELS, formatDays } from '@/features/analytics/labels';
-import { scheduleLink } from '@/features/analytics/links';
+import {
+  AnalysisTable,
+  CARD_CLASSES,
+  MISSING,
+  SECTION_HEADING_CLASSES,
+  ShowInScheduleLink,
+  type AnalysisColumn,
+} from '@/features/analytics/tab-parts';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import { cn } from '@/lib/utils';
 
 const WATERFALL_HEIGHT = 280;
 const SPLIT_HEIGHT = 120;
-const CARD_CLASSES = 'rounded-lg bg-card p-4 ring-1 ring-edge';
-const SECTION_HEADING_CLASSES = 'text-sm font-semibold';
-/** Stands for a figure that doesn't exist, as when an analysis failed. */
-const MISSING = '—';
 
 /** "Finish movement by update" (R31 b): the waterfall over the series, To's bar outlined. */
 function FinishMovement({ data }: { data: DashboardData }): ReactElement {
@@ -225,11 +226,16 @@ function ChangeCounts({
   );
 }
 
-const CELL_CLASSES = 'px-3 py-2 align-top text-foreground';
-const LINK_CLASSES = cn(
-  'rounded-sm font-medium whitespace-nowrap text-link underline-offset-2 hover:underline',
-  FOCUS_OUTLINE_CLASSES,
-);
+/** The drivers table's columns (R12). */
+const DRIVER_COLUMNS: readonly AnalysisColumn[] = [
+  { label: 'Code', kind: 'code' },
+  { label: 'Name', kind: 'name' },
+  { label: 'Finish before', kind: 'figure' },
+  { label: 'Finish now', kind: 'figure' },
+  { label: 'Slip', kind: 'figure' },
+  { label: 'Critical', kind: 'text' },
+  { label: 'Changes', kind: 'text' },
+];
 
 /** The drivers table (R12): at most 500 rows, each with "Show in schedule" (R28). */
 function DriversTable({
@@ -252,61 +258,32 @@ function DriversTable({
   }
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full border-collapse text-left text-xs">
-          {/* The section's heading shows the title; the caption names the table. */}
-          <caption className="sr-only">Activities that moved</caption>
-          <thead>
-            <tr className="border-b border-border bg-muted/50 text-muted-foreground">
-              {['Code', 'Name', 'Finish before', 'Finish now', 'Slip', 'Critical', 'Changes'].map(
-                (column) => (
-                  <th key={column} scope="col" className="px-3 py-2 font-medium">
-                    {column}
-                  </th>
-                ),
-              )}
-              <th scope="col" className="px-3 py-2">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((activity) => (
-              <tr key={activity.key}>
-                <td className={cn(CELL_CLASSES, 'font-mono whitespace-nowrap')}>{activity.code}</td>
-                <td className={cn(CELL_CLASSES, 'min-w-48 wrap-anywhere')}>{activity.name}</td>
-                <td className={cn(CELL_CLASSES, 'whitespace-nowrap tabular-nums')}>
-                  {formatScheduleDate(activity.finishBefore)}
-                </td>
-                <td className={cn(CELL_CLASSES, 'whitespace-nowrap tabular-nums')}>
-                  {formatScheduleDate(activity.finishNow)}
-                </td>
-                <td className={cn(CELL_CLASSES, 'whitespace-nowrap tabular-nums')}>
-                  {formatDays(activity.slip, activity.hoursPerDay)}
-                </td>
-                <td className={CELL_CLASSES}>{activity.criticalNow ? 'Yes' : ''}</td>
-                <td className={CELL_CLASSES}>
-                  {activity.tags.map((tag) => CHANGE_TAG_LABELS[tag]).join(', ')}
-                </td>
-                <td className={CELL_CLASSES}>
-                  <Link
-                    to={scheduleLink(
-                      data.workspaceId,
-                      data.project.id,
-                      data.to.schedule.id,
-                      activity.id,
-                    )}
-                    aria-label={`Show ${activity.code} in schedule`}
-                    className={LINK_CLASSES}
-                  >
-                    Show in schedule
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* The section's heading shows the title; the caption names the table. */}
+      <AnalysisTable
+        caption="Activities that moved"
+        columns={DRIVER_COLUMNS}
+        actions
+        rows={rows.map((activity) => ({
+          key: activity.key,
+          cells: [
+            activity.code,
+            activity.name,
+            formatScheduleDate(activity.finishBefore),
+            formatScheduleDate(activity.finishNow),
+            formatDays(activity.slip, activity.hoursPerDay),
+            activity.criticalNow ? 'Yes' : '',
+            activity.tags.map((tag) => CHANGE_TAG_LABELS[tag]).join(', '),
+          ],
+          action: (
+            <ShowInScheduleLink
+              data={data}
+              scheduleId={data.to.schedule.id}
+              activityId={activity.id}
+              code={activity.code}
+            />
+          ),
+        }))}
+      />
       {total > rows.length && (
         <p className="text-xs text-muted-foreground">{`Showing ${rows.length} of ${total}.`}</p>
       )}
