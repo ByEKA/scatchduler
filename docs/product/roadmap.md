@@ -79,7 +79,7 @@ Value: H / M / L · Effort: S / M / L / XL · "After" = earliest phase it can fo
 |---|---|---|---|---|
 | D1 | **Schedule risk analysis:** Monte Carlo on three-point durations; P50 / P80 finish dates; criticality index; tornado chart | H | M | P4 |
 | D2 | **Earned value and cost loading:** budgets by resource, S-curves, CPI / SPI, forecasts | H | M–L | P5 |
-| D3 | **Delay analysis:** windows analysis across updates; time-impact analysis with fragnets; exportable narrative | M–H | L | P6 |
+| D3 | **Delay analysis:** windows analysis across updates; time-impact analysis with fragnets; exportable narrative. The period-by-period analysis for managers is done (Release 2); claim-grade methods stay open | M–H | L | P6 |
 | D4 | **Portfolio analytics:** cross-project health, milestone heatmap, resource demand | M | M | P6 |
 | D5 | **Learning from history:** duration estimates and delay-risk scoring from past versions (ML research track) | M | L | P6 + data volume |
 
@@ -123,6 +123,17 @@ Value: H / M / L · Effort: S / M / L / XL · "After" = earliest phase it can fo
 5. **4D BIM (C1)** as the lab showcase, then **site evidence (C2)**.
 6. **Line of balance / takt (B2, B3)** and **earned value (D2)**; **delay analysis (D3)** and **portfolio analytics (D4)** after them.
 7. **P5 / P7** pieces as pilot users need them; local-fit ideas (A1–A3) on request.
+
+### Progress on the owner's four pieces (2026-12-03)
+
+On 2026-12-03 the owner split the near-term work into four pieces (Release 1 spec D3): (1) the update cycle and progress report, (2) insight analytics, (3) planning support, (4) P6 / MS Project parity, which runs alongside.
+
+| Piece | State |
+|---|---|
+| 1. Update cycle and PDF progress report | Done: Release 1, 2026-12-08 (`docs/superpowers/specs/2026-12-03-update-cycle-report-design.md`) |
+| 2. Insight analytics | Done: Release 2, 2026-12-15 (`docs/superpowers/specs/2026-12-09-insight-analytics-design.md`). The project Dashboard: period-by-period delay analysis with the split into progress and plan changes, critical-path change and float erosion, duration-weighted S-curves with schedule position and BEI, and the analysis PDF. It delivers part of P6 (the dashboard's performance and changes tabs) and the manager-level part of D3. The owner's manual checks V1–V4 are open (verification notes) |
+| 3. Planning support | Not built yet |
+| 4. P6 / MS Project parity | Runs alongside the others |
 
 ---
 

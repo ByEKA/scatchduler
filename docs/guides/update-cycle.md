@@ -1,14 +1,15 @@
 # The update cycle
 
-How to run one periodic schedule update, from the P6 import to the PDF progress report. Bold text is the app's own labels, except at the start of a paragraph or bullet, where it is a short heading. Editors and owners can do every step; viewers can open schedules, compare them and export the PDF.
+How to run one periodic schedule update, from the P6 import to the PDF progress report and the project Dashboard. Bold text is the app's own labels, except at the start of a paragraph or bullet, where it is a short heading. Editors and owners can do every step; viewers can open schedules, compare them, export the PDF and review the Dashboard.
 
-The five steps:
+The six steps:
 
 1. Import the schedule and mark the baseline.
 2. Start the new update.
 3. Enter progress.
 4. Calculate and compare.
 5. Save and send the report.
+6. Review the dashboard.
 
 ## 1. Import the schedule and mark the baseline
 
@@ -122,5 +123,16 @@ WBS summaries, level-of-effort activities and completed activities are left alon
   - The summary page lists the key figures: project start, forecast and baseline finish, finish variance, duration % complete, activity counts, behind baseline, negative float and calculation warnings.
   - It also has the ten largest finish slips.
   - The activity table and Gantt pages repeat the header, the column titles and the timescale on every page.
+
+## 6. Review the dashboard
+
+Once the update is saved, open the project's **Dashboard** (in the sidebar's project section). It reads the primary baseline and every schedule with an update number, so the update you just saved joins the series: the header reads "{reference name} and {n} updates · latest {name}, status date {date}".
+
+- **From** and **To** default to the previous update and this one.
+- **Overview** says in sentences how far the forecast finish moved and why, and shows the **Finish date trend**.
+- **Delays**, **Critical path** and **Progress** show the period's finish movement and the activities that moved, the critical-path change, and progress against the baseline's curve.
+- **Export PDF** downloads the analysis report for the period, to send with the progress report.
+
+Save first: the Dashboard reads saved schedules only. The guide `docs/guides/insight-analytics.md` explains each tab.
 
 The next period starts again at step 2, from the update you just saved.

@@ -27,11 +27,11 @@ Sidebar  Home · Library · Assets | WORKSPACE: Projects | PROJECT: Files · Das
 | `/assets/:tab?` | Reusable assets: views, columns, calendars, layouts, resources, curves, palettes, reports, quality profiles | user (+ scope filters) | 5 |
 | `/w/:workspaceId/projects` | Projects: tile / list / map | workspace | 3 |
 | `/w/:workspaceId/p/:projectId/files` | Project files (schedule versions) | project | 3 |
-| `/w/:workspaceId/p/:projectId/dashboard/:tab?` | Project dashboard: overview, summary, milestones, quality, performance, changes | project + current version | 6 |
+| `/w/:workspaceId/p/:projectId/dashboard/:tab?` | Project dashboard: overview, delays, critical path and progress (built in Release 2); summary, milestones, quality, performance, changes later | project + its baseline and numbered updates | Release 2 (the rest in 6) |
 | `/w/:workspaceId/p/:projectId/schedule?scheduleId=` | Schedule editor (grid + Gantt) | project + version | 4 |
 | `/settings/profile`, `/settings/billing`, `/w/:workspaceId/settings` | Account and workspace settings | user / workspace | 7 |
 
-Phase 1 already ships these paths as placeholders, so later phases only replace page content.
+Phase 1 already ships these paths as placeholders, so later phases only replace page content. The project Dashboard is no longer a placeholder: Release 2 (insight analytics, `docs/superpowers/specs/2026-12-09-insight-analytics-design.md`) gave it its first four tabs.
 
 ---
 
@@ -206,6 +206,10 @@ flowchart LR
 **Project files** (Phase 3) — header with photo, name, settings, "compare two versions", import, "create schedule"; counters (status date, versions, current version) and "open current"; search; filters (tag, has notes, folder, hide empty); folders; show archived; table: current, name, lock, code, status date, baseline flag, update number, last modified, activity count, notes; bulk archive / move / delete.
 
 **Dashboard** (Phase 6) — header KPIs (status date, time remaining, activity count) and export; tabs:
+
+*Built in Release 2 (2026-12-15; guide `docs/guides/insight-analytics.md`):* a header with the series line (primary baseline plus every numbered update), the Schedules popover, the From / To period picker and Export PDF (the analysis PDF); **Overview** (six tiles, plain-language sentences, finish date trend with milestones); **Delays** (finish movement by update, the split into progress and plan changes, change counts and the activities that moved); **Critical path** (critical activities by update, joined / left / still critical, float erosion); **Progress** (duration-weighted planned early and late curves, actual points, forecast, schedule position, BEI, due but not finished). This covers the performance tab's progress curve, float erosion and BEI, and part of the changes tab. Still to come from the list below: the criticality profile and quality score on the overview, the summary and milestones tabs, the quality tab, schedule compression and CPLI.
+
+The full set of tabs:
 - *Overview:* criticality profile, completion, quality score, milestone tracker.
 - *Summary:* WBS-level Gantt against the previous update or baseline, with a focus window.
 - *Milestones:* chosen milestones' forecasts against the previous update and baseline.
@@ -232,7 +236,7 @@ flowchart LR
 |---|---|
 | Shell (top bar, sidebar, switchers, user menu, plan badge) | Built (schedule switcher and share come in Phase 4 / 7) |
 | Home | Built |
-| Projects, Files, Dashboard, Schedule, Library, Assets, Settings | Placeholder pages on their final routes |
+| Projects, Files, Dashboard, Schedule, Library, Assets, Settings | Placeholder pages on their final routes (Projects, Files, Schedule and Library were built in Phases 3–4; the Dashboard in Release 2) |
 | Data layer | Mock repository with the Phase 1 entities; interfaces ready for Supabase |
 | Project wizard | Built (details, attributes, client, location); stage, sector and type options extend in Phase 3 |
 | Schedule data (WBS, activities, links, calendars) | Not started — Phase 4 |

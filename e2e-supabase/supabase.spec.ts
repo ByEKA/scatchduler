@@ -401,3 +401,41 @@ test('an editor starts a new update through the RPC and reopens it with the new 
     `Status date ${shownDate}`,
   );
 });
+
+test('a saved new update joins the dashboard series (S5)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const today = new Date();
+  const yyyy = String(today.getFullYear());
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+
+  await signIn(page, 'deniz.kaya@example.com');
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Projects' })
+    .click();
+  await page.getByRole('link', { name: 'Harbor Logistics Hub' }).first().click();
+  await page.getByRole('button', { name: 'Actions for Update 2', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New update' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New update' });
+  const name = await dialog.getByLabel('Name', { exact: true }).inputValue();
+  await dialog.getByLabel('Status date', { exact: true }).fill(`${yyyy}-${mm}-${dd}`);
+  await dialog.getByRole('checkbox', { name: 'Make it the current schedule' }).click();
+  await dialog.getByRole('button', { name: 'Create update' }).click();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Done editing' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done editing' }).click();
+
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Dashboard' })
+    .click();
+  await expect(
+    page.getByText(
+      new RegExp(
+        `^Baseline and \\d+ updates · latest ${name}, status date ${dd}\\.${mm}\\.${yyyy}$`,
+      ),
+    ),
+  ).toBeVisible({ timeout: 30_000 });
+});

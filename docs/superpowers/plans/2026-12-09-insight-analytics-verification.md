@@ -4,27 +4,50 @@ Plan: `docs/superpowers/plans/2026-12-09-insight-analytics.md` · Spec: `docs/su
 
 The controller created this file with the plan on 2026-12-10. Task 15 completes it. It holds:
 
+- the open questions for the owner, which the tasks raised;
 - the results of the final run (S1–S6);
 - the manual checks left for the owner (V1–V4);
-- the decisions D3–D19 for the owner to check;
-- the plan's own calls, listed under "Calls this plan makes" in the plan.
+- the decisions D3–D19 for the owner to check, with D20–D24 from the task reviews;
+- the plan's own calls, listed under "Calls this plan makes" in the plan and again below.
 
 The controller notes at the end are kept as the tasks run.
 
+## Open questions for the owner
+
+Questions the tasks raised and left for the owner; the controller notes below give the details and options. Each answer goes into the spec's decisions log as a new D-row.
+
+1. **Task 5:** in Calculated mode, a WBS summary's stale imported dates can set the forecast finish (and make the split's note call the app's calculation approximate). Skip WBS summaries, or use their rollups, or accept?
+2. **Task 9:** when a schedule's row has a status date but its document has none, the R2 notice reads "{name}'s dates were calculated with the status date —. …". Keep it, or add dedicated copy (a spec change)?
+3. **Task 11:** the waterfall outlines only the bar that ends at To; for a wider period, should every bar from From to To be outlined (R31 b)?
+4. **Task 11:** "Show in schedule" for an activity that the target schedule's stored filter hides selects it without showing it. Suspend the filters for a linked open, or show a notice?
+5. **Task 12:** the "Show in schedule" link's accessible name is "Show {code} in schedule" while its visible text is "Show in schedule" (WCAG 2.5.3). Name it "Show in schedule: {code}", or show the code in the link?
+6. **Task 12:** Float erosion rows have no "Show in schedule" link. Add it, as on the Joined, Left and Still critical lists?
+7. **Task 13:** "Progress by update" is the progress chart's Table view on screen (the PDF prints it under the chart). Confirm this reading of R22, or also show the table under the chart on screen?
+8. **Task 14:** a PDF page with long lists continues on further sheets, so the PDF can have more sheets than pages chosen (the seed prints exactly 4). Keep this, or shrink each page to fit one sheet?
+
 ## Success criteria (S1–S6): final run
 
-Task 15 fills this table.
+Task 15's final run, 2026-12-15, on the second computer (Windows 11, Node 24), one command after the other. `npm run check` ran as its five parts so that Vitest could take `--maxWorkers=3` (this machine runs out of memory with the default); the parts are the same commands. The local Supabase stack was reset first (`npm run db:reset`), because its seed was older than Task 1.
 
 | # | Criterion | Command | Result |
 |---|---|---|---|
-| S1 | Typecheck, lint, unit tests, contrast, engine suite in 4 time zones | `npm run check` | |
-| S2 | Engine analysis unit and property tests in the 4 engine time zones | `npm run test:engine:tz` | |
-| S3 | Chart modules draw headless through a recording `Draw2D`; the pure-module lint rule covers them | `npm run check` | |
-| S4 | Mock e2e on "003 Harbor Logistics Hub": Overview, Delays, Critical path, Progress and a 4-page PDF | `npm run test:e2e` (`e2e/analytics.spec.ts`) | |
-| S5 | Supabase e2e: a saved new update joins the series | `npm run test:e2e:supabase` | |
-| S6 | `jspdf` stays out of the entry chunk and both workers | `npm run build && npm run check:workers` | |
+| S1 | Typecheck, lint, unit tests, contrast, engine suite in 4 time zones | `npm run check` | Pass. `tsc -b` clean; lint 0 errors, 13 warnings (the known react-refresh ones); `npx vitest run --maxWorkers=3` 240 files, 1,687 tests passed, with no load failures; `Contrast OK: 69 checks passed`; `Engine TZ check OK: 4 time zones passed` |
+| S2 | Engine analysis unit and property tests in the 4 engine time zones | `npm run test:engine:tz` | Pass. In each of `UTC`, `America/Los_Angeles`, `Europe/Istanbul` and `Pacific/Auckland`: 19 files, 186 tests, then the budget file alone, 3 tests |
+| S3 | Chart modules draw headless through a recording `Draw2D`; the pure-module lint rule covers them | `npm run check` | Pass, inside S1 (the `src/features/analytics/charts/*.test.ts` files and the lint rule) |
+| S4 | Mock e2e on "003 Harbor Logistics Hub": Overview, Delays, Critical path, Progress and a 4-page PDF | `npm run test:e2e` (`e2e/analytics.spec.ts`) | Pass. `npm run test:e2e -- --workers=2`: 43 passed, "analyses Harbor Logistics Hub and exports the analysis PDF (S4)" included |
+| S5 | Supabase e2e: a saved new update joins the series | `npm run test:e2e:supabase` | Pass. `11 passed (57.0s)`, S5 included ("a saved new update joins the dashboard series (S5)", 3.2 s), after the controller recreated the local stack (see below). The implementer's run on the old stack gave 10 passed, 1 failed (the invitation test) |
+| S6 | `jspdf` stays out of the entry chunk and both workers | `npm run build && npm run check:workers` | Pass. `Worker chunks OK`; then `npm run check:secrets`: `No secrets found in dist/` |
+
+**The invitation test (S5 run).** The local stack's containers were created on 2026-11-23, before the brand rename (`6a5085d`), and a restart keeps their settings: the auth container still sends "You're invited to AppName", while `supabase/config.toml` and the test say "You're invited to Scatchduler". The email arrives (checked in the mail catcher), with the old subject, so the test waits in vain. The controller recreated the stack (`npm run db:stop`, then `npm run db:start`, `npm run db:reset` and `npm run db:env`), which loads the current settings, and the suite then passed in full (11 tests). Recreating hit one more snag: since the CLI was linked to the cloud project, `supabase/.temp/rest-version` pins PostgREST `v17.1`, a tag no registry publishes, so `supabase start` could not pull it. Moving that file aside for the local run let the CLI use its default (`v16.4`, already pulled); the file was put back afterwards. Also, the stack's `supabase_edge_runtime_scatchduler` container had stayed exited, so the invitation wasn't sent at all on the first run; `docker start supabase_edge_runtime_scatchduler` brought it back.
 
 ## Manual checks for the owner (V1–V4)
+
+Run them on the owner's machine, on the local Supabase stack or the live site once the Dashboard is deployed; the guide `docs/guides/insight-analytics.md` names every label. Fill in the date and the result.
+
+- **V1:** import at least three P6 updates of one real project (XER), mark the primary baseline, give each update its update number in **Schedule details**, and compare each point of **Finish date trend** (or its **Table** view) with that update's finish in P6.
+- **V2:** on the **Delays** tab, choose one real period with **From** and **To** and judge "Progress {p} · Plan changes {r}" against what happened on site; note any "This app calculates … so the split is approximate." line.
+- **V3:** open the Dashboard of a project with 12 numbered updates of about 2,000 activities each, in a fresh tab, and time it from the click to the Overview's tiles ("Reading schedules {i} of {n}…" shows meanwhile).
+- **V4:** **Export PDF** with **A4 landscape** and all four pages; open the file in Acrobat and a browser and judge whether it can go to a client as it is.
 
 | # | Check | Date | Result |
 |---|---|---|---|
@@ -35,7 +58,7 @@ Task 15 fills this table.
 
 ## Decisions for the owner to check (D3–D19)
 
-The spec's own calls (§9), made after the owner handed us the how (D2). Each row says where the decision shows in the app.
+The spec's own calls (§9), made after the owner handed us the how (D2), and D20–D24, which the task reviews added. Each row says where the decision shows in the app. In the Owner column, write "OK" or what to change.
 
 | # | Decision | Where it shows | Owner |
 |---|---|---|---|
@@ -61,6 +84,25 @@ The spec's own calls (§9), made after the owner handed us the how (D2). Each ro
 | D22 | R10 stays as written; S2 (a) holds for members without overdue work (from Task 4) | The S2 (a) property test (Task 4) | |
 | D23 | The split's calculated finish counts level of effort and leaves WBS summaries out; H keeps From's status date when To has none (from the Task 5 reviews) | `splitPeriod` (Task 5) | |
 | D24 | The curve range also covers late starts and one-date spans; the forecast starts on the actual point and never dips below it; no deviation without To's rollup %; T for A = 0 is the plan's start (from the Task 6 reviews) | `progressCurves` (Task 6) | |
+
+## The plan's own calls (for the owner to check)
+
+The plan's "Calls this plan makes" section, in short. Each makes a rule of the spec precise where it was open.
+
+| # | Call | Owner |
+|---|---|---|
+| 1 | When the primary baseline can't be used (R2), the first usable member is the reference | |
+| 2 | Schedule position at the edges: at or ahead of the plan, T is the first time at or after the status date when the plan reaches the actual %, so a plan flat at that value reads 0, not behind; behind it, the first time the plan reaches it; with 0 % actual, the plan's start | |
+| 3 | The curves' date range runs from the earliest start or status date to the latest late finish, forecast finish or status date, and covers every planned span (widened by D24) | |
+| 4 | Singular forms: "1 duration change", "1 logic change", "1 is finished", "1 day" | |
+| 5 | `--chart-grid` is decorative and left out of `check:contrast`; the other seven chart tokens are checked at 3:1 against the card | |
+| 6 | The digest also keeps each activity's id, its elapsed flag and its calendar's hours per day, and the resolved default calendar | |
+| 7 | A fifth engine request, `finishMovements`, gives the working time between forecast finishes (waterfall and "{n} vs baseline") | |
+| 8 | New copy: "Showing 200 of {n}.", "Choose at least one page.", "The PDF couldn't be created. Try again, or export fewer pages.", "No planned curve: the baseline has no activities with a duration.", "{name} has no status date, so there is no deviation to show.", "Estimating the split…", "No activities match.", "Milestones ({n})", and table captions equal to their titles | |
+| 9 | Critical-path lists are ordered by "Finish now", then code; rows without a finish come last | |
+| 10 | "Show in schedule" goes to `/w/{workspaceId}/p/{projectId}/schedule?scheduleId={id}&activity={activityId}` | |
+| 11 | The split can also fail with "The analysis calendar has no working time." or "A schedule in this period has no finish date." | |
+| 12 | A left-out reason drops the engine message's own final full stop, so a sentence never ends in ".." | |
 
 ## Controller notes (decisions and follow-ups by task)
 
