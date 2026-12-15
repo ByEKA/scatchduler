@@ -23,27 +23,11 @@ import {
   MISSING,
   SECTION_HEADING_CLASSES,
   ShowInScheduleLink,
-  type AnalysisColumn,
-  type AnalysisColumnKind,
 } from '@/features/analytics/tab-parts';
 import { cn } from '@/lib/utils';
 
 const CHART_HEIGHT = 280;
 const SEGMENTS: readonly CriticalSegment[] = ['joined', 'left', 'still'];
-
-/** How each column of the tab's tables is set; the labels come from `critical.ts`. */
-const COLUMN_KINDS: Record<string, AnalysisColumnKind> = {
-  Code: 'code',
-  Name: 'name',
-  'Float before': 'figure',
-  'Float now': 'figure',
-  'Finish now': 'figure',
-  Change: 'figure',
-};
-
-function columnsOf(labels: readonly string[]): AnalysisColumn[] {
-  return labels.map((label) => ({ label, kind: COLUMN_KINDS[label] ?? 'text' }));
-}
 
 /**
  * The chosen segment carries an outline as well as its fill, so it doesn't differ by colour
@@ -93,7 +77,7 @@ function CriticalList({
   return (
     <AnalysisTable
       caption={CRITICAL_SEGMENT_LABELS[segment]}
-      columns={columnsOf(criticalColumns(segment))}
+      columns={criticalColumns(segment)}
       actions
       rows={changes.map((change, index) => ({
         key: change.key,
@@ -187,7 +171,7 @@ function FloatErosion({ data }: { data: DashboardData }): ReactElement {
       // The section's heading shows the title; the caption names the table.
       <AnalysisTable
         caption="Float erosion"
-        columns={columnsOf(FLOAT_EROSION_COLUMNS)}
+        columns={FLOAT_EROSION_COLUMNS}
         rows={analysis.floatErosion.map((erosion, index) => ({
           key: erosion.key,
           cells: cells[index] ?? [],

@@ -1,8 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SeriesLoading } from '@/features/analytics/SeriesLoading';
+import * as report from '@/features/report/export-pdf';
 import { usePeriodSplit, useProgressCurves } from '@/hooks/usePeriodAnalyses';
+import * as download from '@/lib/download';
 import { createTestDataLayer, type TestDataLayer } from '@/test/fakes';
 import { renderApp } from '@/test/render';
 
@@ -229,4 +231,58 @@ describe('the analyses each tab turns on', () => {
       expect(vi.mocked(useProgressCurves).mock.lastCall?.[3]).toBe(curves);
     },
   );
+});
+
+describe('the export dialog', () => {
+  beforeEach(() => {
+    vi.mocked(usePeriodSplit).mockClear();
+    vi.mocked(useProgressCurves).mockClear();
+  });
+
+  it('runs the split and the curves while it is open, and exports once they are ready (R32)', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(download, 'saveFile').mockImplementation(() => {});
+    const exportPdf = vi
+      .spyOn(report, 'exportAnalysisPdf')
+      .mockResolvedValue(new Blob(['%PDF-1.3'], { type: 'application/pdf' }));
+    renderApp(dashboardUrl('003', 'critical-path'), { dataLayer });
+    const open = await screen.findByRole('button', { name: 'Export PDF' });
+    expect(vi.mocked(usePeriodSplit).mock.lastCall?.[4]).toBe(false);
+    expect(vi.mocked(useProgressCurves).mock.lastCall?.[3]).toBe(false);
+
+    // The split and the curves read From's, To's and the reference's documents: hold them back.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const getDocument = dataLayer.repository.getScheduleDocument.bind(dataLayer.repository);
+    const reads = vi
+      .spyOn(dataLayer.repository, 'getScheduleDocument')
+      .mockImplementation(async (id) => {
+        await held;
+        return getDocument(id);
+      });
+
+    await user.click(open);
+    const dialog = await screen.findByRole('dialog', { name: 'Export PDF' });
+    expect(vi.mocked(usePeriodSplit).mock.lastCall?.[4]).toBe(true);
+    expect(vi.mocked(useProgressCurves).mock.lastCall?.[3]).toBe(true);
+    await waitFor(() => expect(reads).toHaveBeenCalled());
+    const exportButton = within(dialog).getByRole('button', { name: 'Export' });
+    expect(exportButton).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(exportButton).toBeEnabled(), { timeout: 10_000 });
+    await user.click(exportButton);
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledOnce());
+    // The PDF prints the split and the curves, not "—", though the tab shows neither.
+    const [input] = exportPdf.mock.calls[0]!;
+    expect(input.model.pages.find((page) => page.id === 'delays')).toMatchObject({
+      split: { kind: 'ready' },
+    });
+    expect(input.model.pages.find((page) => page.id === 'progress')).toMatchObject({
+      curve: expect.anything(),
+      members: expect.anything(),
+    });
+  });
 });

@@ -13,6 +13,8 @@ import { drawSplitBar, drawWaterfallChart } from '@/features/analytics/charts/ba
 import type { DashboardData } from '@/features/analytics/dashboard-data';
 import {
   countItems,
+  DRIVER_COLUMNS,
+  driverCells,
   driverRows,
   splitBarSpec,
   splitBarTable,
@@ -23,16 +25,13 @@ import {
   waterfallTable,
   type ReadySplit,
 } from '@/features/analytics/delays';
-import { CHANGE_TAG_LABELS, formatDays } from '@/features/analytics/labels';
 import {
   AnalysisTable,
   CARD_CLASSES,
   MISSING,
   SECTION_HEADING_CLASSES,
   ShowInScheduleLink,
-  type AnalysisColumn,
 } from '@/features/analytics/tab-parts';
-import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import { cn } from '@/lib/utils';
 
 const WATERFALL_HEIGHT = 280;
@@ -226,17 +225,6 @@ function ChangeCounts({
   );
 }
 
-/** The drivers table's columns (R12). */
-const DRIVER_COLUMNS: readonly AnalysisColumn[] = [
-  { label: 'Code', kind: 'code' },
-  { label: 'Name', kind: 'name' },
-  { label: 'Finish before', kind: 'figure' },
-  { label: 'Finish now', kind: 'figure' },
-  { label: 'Slip', kind: 'figure' },
-  { label: 'Critical', kind: 'text' },
-  { label: 'Changes', kind: 'text' },
-];
-
 /** The drivers table (R12): at most 500 rows, each with "Show in schedule" (R28). */
 function DriversTable({
   data,
@@ -265,15 +253,7 @@ function DriversTable({
         actions
         rows={rows.map((activity) => ({
           key: activity.key,
-          cells: [
-            activity.code,
-            activity.name,
-            formatScheduleDate(activity.finishBefore),
-            formatScheduleDate(activity.finishNow),
-            formatDays(activity.slip, activity.hoursPerDay),
-            activity.criticalNow ? 'Yes' : '',
-            activity.tags.map((tag) => CHANGE_TAG_LABELS[tag]).join(', '),
-          ],
+          cells: driverCells(activity),
           action: (
             <ShowInScheduleLink
               data={data}

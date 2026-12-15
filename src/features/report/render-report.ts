@@ -3,7 +3,6 @@ import type { WallClock } from '@/data/schedule-types';
 import {
   formatPercent,
   formatScheduleDate,
-  formatScheduleDateTime,
   formatWorkingDays,
 } from '@/features/schedule/format-schedule';
 import type { Draw2D } from '@/features/schedule/gantt/draw2d';
@@ -28,9 +27,25 @@ import {
 } from '@/features/schedule/grid-views';
 import type { VisibleRow } from '@/features/schedule/rows';
 import { MINUTES_PER_DAY, wallClockToCivilMinutes } from '@/lib/civil-date';
+import {
+  drawFooter,
+  drawHeader,
+  FIGURE_LABEL_FONT,
+  FIGURE_VALUE_FONT,
+  fitText,
+  FOOTER_FONT,
+  headerLines,
+  pageFrame,
+  rule,
+  SECTION_FONT,
+  SUMMARY_TABLE_FONT,
+  SUMMARY_TABLE_HEADER_FONT,
+  TABLE_BOLD_FONT,
+  TABLE_FONT,
+  type PageFrame,
+} from './page-frame';
 import { PdfDraw2D } from './pdf-draw2d';
 import {
-  PAGE_SIZES_PT,
   REPORT_LAYOUT,
   rowsPerPage,
   type PaperSize,
@@ -55,26 +70,7 @@ export interface ReportContext {
 
 // Colours come from the light theme's tokens whatever theme is on screen (R31).
 const THEME = LIGHT_GANTT_THEME;
-const ELLIPSIS = '…';
 const NO_COMPARISON = 'No schedule compared';
-
-// Page chrome draws through a PdfDraw2D at scale 1, so a CSS `px` size is a point size.
-function font(size: number, weight: 400 | 600 = 400): string {
-  return `${weight} ${size}px Inter`;
-}
-
-const TITLE_FONT = font(11, 600);
-const SUBTITLE_FONT = font(9);
-const FIGURE_LABEL_FONT = font(9);
-const FIGURE_VALUE_FONT = font(9, 600);
-const SECTION_FONT = font(10, 600);
-const SUMMARY_TABLE_FONT = font(8);
-const SUMMARY_TABLE_HEADER_FONT = font(8, 600);
-const TABLE_FONT = font(7);
-const TABLE_BOLD_FONT = font(7, 600);
-const FOOTER_FONT = font(7);
-const FOOTER_BOLD_FONT = font(7, 600);
-const RULE_WIDTH = 0.5;
 
 // Table pages: the columns take up to 45 % of the content width, the Gantt the rest. The name
 // column flexes, but keeps a readable minimum when the view's other columns need more than 45 %.
@@ -134,126 +130,6 @@ const LEGEND = {
 const LEGEND_SWATCH = 10;
 const LEGEND_GAP = 4;
 const LEGEND_ITEM_GAP = 10;
-const FOOTER_GROUP_GAP = 16;
-
-interface PageFrame {
-  width: number;
-  height: number;
-  left: number;
-  right: number;
-  contentWidth: number;
-  headerTop: number;
-  tableTop: number;
-  bodyTop: number;
-  footerTop: number;
-}
-
-function pageFrame(paper: PaperSize): PageFrame {
-  const { width, height } = PAGE_SIZES_PT[paper];
-  const { margin, headerHeight, footerHeight, tableHeaderHeight } = REPORT_LAYOUT;
-  return {
-    width,
-    height,
-    left: margin,
-    right: width - margin,
-    contentWidth: width - 2 * margin,
-    headerTop: margin,
-    tableTop: margin + headerHeight,
-    bodyTop: margin + headerHeight + tableHeaderHeight,
-    footerTop: height - margin - footerHeight,
-  };
-}
-
-/**
- * `value` as it fits in `width` at `fontSpec`: whole, or cut at a character and ended with "…".
- * It measures the embedded font, and cuts by code point, so Turkish letters stay whole.
- */
-function fitText(draw: Draw2D, value: string, width: number, fontSpec: string): string {
-  if (width <= 0 || value === '') return '';
-  if (draw.measureText(value, fontSpec) <= width) return value;
-  const chars = Array.from(value);
-  const cut = (count: number) => `${chars.slice(0, count).join('').trimEnd()}${ELLIPSIS}`;
-  let low = 0;
-  let high = chars.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (draw.measureText(cut(middle), fontSpec) <= width) low = middle;
-    else high = middle - 1;
-  }
-  if (low > 0) return cut(low);
-  return draw.measureText(ELLIPSIS, fontSpec) <= width ? ELLIPSIS : '';
-}
-
-/** A column header on one line, or split at a space onto two, each line fitted to `width`. */
-function headerLines(draw: Draw2D, label: string, width: number, fontSpec: string): string[] {
-  if (draw.measureText(label, fontSpec) <= width) return [label];
-  const words = label.split(' ');
-  if (words.length < 2) return [fitText(draw, label, width, fontSpec)];
-  let split = 1;
-  while (
-    split < words.length - 1 &&
-    draw.measureText(words.slice(0, split + 1).join(' '), fontSpec) <= width
-  ) {
-    split += 1;
-  }
-  return [
-    fitText(draw, words.slice(0, split).join(' '), width, fontSpec),
-    fitText(draw, words.slice(split).join(' '), width, fontSpec),
-  ];
-}
-
-function rule(draw: Draw2D, x1: number, y1: number, x2: number, y2: number, color: string): void {
-  draw.line(x1, y1, x2, y2, color, { width: RULE_WIDTH });
-}
-
-// ---------------------------------------------------------------------------------------------
-// Header and footer (R29), on every page.
-
-function drawHeader(draw: Draw2D, frame: PageFrame, context: ReportContext): void {
-  const firstLine = frame.headerTop + 9;
-  const secondLine = frame.headerTop + 25;
-  const statusLine = `Status date ${formatScheduleDate(context.statusDate)}`;
-  const comparedLine =
-    context.comparedWith === null
-      ? null
-      : `Compared with ${context.comparedWith.name} (${context.comparedWith.code})`;
-
-  const rightWidth = Math.min(
-    frame.contentWidth / 2,
-    Math.max(
-      draw.measureText(statusLine, SUBTITLE_FONT),
-      comparedLine === null ? 0 : draw.measureText(comparedLine, SUBTITLE_FONT),
-    ),
-  );
-  const leftWidth = frame.contentWidth - rightWidth - FOOTER_GROUP_GAP;
-
-  draw.text(
-    frame.left,
-    firstLine,
-    fitText(draw, `${context.projectCode} ${context.projectName}`, leftWidth, TITLE_FONT),
-    { color: THEME.foreground, font: TITLE_FONT },
-  );
-  draw.text(
-    frame.left,
-    secondLine,
-    fitText(draw, `${context.scheduleName} (${context.scheduleCode})`, leftWidth, SUBTITLE_FONT),
-    { color: THEME.mutedForeground, font: SUBTITLE_FONT },
-  );
-  draw.text(frame.right, firstLine, fitText(draw, statusLine, rightWidth, SUBTITLE_FONT), {
-    color: THEME.foreground,
-    font: SUBTITLE_FONT,
-    align: 'right',
-  });
-  if (comparedLine !== null) {
-    draw.text(frame.right, secondLine, fitText(draw, comparedLine, rightWidth, SUBTITLE_FONT), {
-      color: THEME.mutedForeground,
-      font: SUBTITLE_FONT,
-      align: 'right',
-    });
-  }
-  const ruleY = frame.tableTop - 2;
-  rule(draw, frame.left, ruleY, frame.right, ruleY, THEME.border);
-}
 
 /** The bar kinds the Gantt draws (R31), as a row of swatches; returns its width. */
 function drawLegend(draw: Draw2D, x: number, y: number, measureOnly = false): number {
@@ -331,60 +207,6 @@ function drawLegend(draw: Draw2D, x: number, y: number, measureOnly = false): nu
     left += draw.measureText(item.label, FOOTER_FONT);
   });
   return left - x;
-}
-
-function drawFooter(
-  draw: Draw2D,
-  frame: PageFrame,
-  context: ReportContext,
-  pageNumber: number,
-  pageCount: number,
-  withLegend: boolean,
-): void {
-  rule(draw, frame.left, frame.footerTop, frame.right, frame.footerTop, THEME.border);
-  const y = frame.footerTop + REPORT_LAYOUT.footerHeight / 2;
-
-  // Left: when it was printed, and whether unsaved edits are in it (R27).
-  const printed = `Printed ${formatScheduleDateTime(context.printedAt).replace(' · ', ' ')}`;
-  draw.text(frame.left, y, printed, { color: THEME.mutedForeground, font: FOOTER_FONT });
-  let leftEnd = frame.left + draw.measureText(printed, FOOTER_FONT);
-  if (context.unsaved) {
-    const unsavedX = leftEnd + FOOTER_GROUP_GAP;
-    const unsaved = 'Includes unsaved changes';
-    draw.text(unsavedX, y, unsaved, { color: THEME.foreground, font: FOOTER_BOLD_FONT });
-    leftEnd = unsavedX + draw.measureText(unsaved, FOOTER_BOLD_FONT);
-  }
-
-  // Right: the brand, then the page number. On the last page the brand takes only the space the
-  // legend leaves, so a long brand name is cut short instead of running into the legend.
-  const pageLabel = `Page ${pageNumber} of ${pageCount}`;
-  draw.text(frame.right, y, pageLabel, {
-    color: THEME.mutedForeground,
-    font: FOOTER_FONT,
-    align: 'right',
-  });
-  const brandRight = frame.right - draw.measureText(pageLabel, FOOTER_FONT) - FOOTER_GROUP_GAP;
-  const legendWidth = withLegend ? drawLegend(draw, 0, y, true) : 0;
-  const legendSpace = withLegend ? legendWidth + FOOTER_GROUP_GAP : 0;
-  const brand = fitText(
-    draw,
-    context.brandName,
-    Math.max(0, brandRight - leftEnd - FOOTER_GROUP_GAP - legendSpace),
-    FOOTER_FONT,
-  );
-  draw.text(brandRight, y, brand, {
-    color: THEME.mutedForeground,
-    font: FOOTER_FONT,
-    align: 'right',
-  });
-
-  // The legend sits between the two groups on the last page (R31).
-  if (withLegend) {
-    const rightStart = brandRight - draw.measureText(brand, FOOTER_FONT);
-    const free = rightStart - leftEnd - 2 * FOOTER_GROUP_GAP;
-    const x = leftEnd + FOOTER_GROUP_GAP + Math.max(0, (free - legendWidth) / 2);
-    drawLegend(draw, x, y);
-  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -844,10 +666,21 @@ export async function renderReport(
       height: frame.height,
       scale: 1,
     });
-    drawHeader(draw, frame, context);
+    drawHeader(
+      draw,
+      frame,
+      context,
+      `${context.scheduleName} (${context.scheduleCode})`,
+      context.comparedWith === null
+        ? null
+        : `Compared with ${context.comparedWith.name} (${context.comparedWith.code})`,
+    );
     if (page.kind === 'summary') drawSummaryPage(draw, frame, model.summary);
     else drawTablePage(draw, frame, tableContext, page);
-    drawFooter(draw, frame, context, index + 1, total, hasTable && index === total - 1);
+    // The last page carries the Gantt's legend when the report has table pages (R31).
+    drawFooter(draw, frame, context, index + 1, total, {
+      legend: hasTable && index === total - 1 ? drawLegend : null,
+    });
     onProgress?.(index + 1, total);
   }
 }

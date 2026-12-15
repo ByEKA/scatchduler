@@ -10,11 +10,13 @@ import type {
 } from '@/data/schedule-types';
 import type { SplitBarSpec, WaterfallSpec } from '@/features/analytics/charts/bar-chart';
 import {
+  CHANGE_TAG_LABELS,
   codeText,
   compareCodes,
   formatDays,
   wholeDays,
   withoutFinalStop,
+  type AnalysisColumn,
 } from '@/features/analytics/labels';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { AnalysisMember } from '@/hooks/analysis-members';
@@ -67,6 +69,34 @@ export function driverRows(
     .filter((activity) => !filter.criticalOnly || activity.criticalNow)
     .sort(compareDrivers);
   return { rows: matching.slice(0, MAX_DRIVER_ROWS), total: matching.length };
+}
+
+/** The drivers table's columns (R12), on screen and in the analysis PDF. */
+export const DRIVER_COLUMNS: readonly AnalysisColumn[] = [
+  { label: 'Code', kind: 'code' },
+  { label: 'Name', kind: 'name' },
+  { label: 'Finish before', kind: 'figure' },
+  { label: 'Finish now', kind: 'figure' },
+  { label: 'Slip', kind: 'figure' },
+  { label: 'Critical', kind: 'text' },
+  { label: 'Changes', kind: 'text' },
+];
+
+/**
+ * One row of the drivers table (R12), in its columns' order: the code and name, From's and To's
+ * shown finish, the slip in signed days of the activity's calendar ("—" without one, as for an
+ * added activity), "Yes" when critical in To, and the change tags.
+ */
+export function driverCells(activity: PeriodActivity): string[] {
+  return [
+    activity.code,
+    activity.name,
+    formatScheduleDate(activity.finishBefore),
+    formatScheduleDate(activity.finishNow),
+    formatDays(activity.slip, activity.hoursPerDay),
+    activity.criticalNow ? 'Yes' : '',
+    activity.tags.map((tag) => CHANGE_TAG_LABELS[tag]).join(', '),
+  ];
 }
 
 /** The counts of R11, in order, with their singular and plural words. */

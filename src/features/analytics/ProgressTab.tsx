@@ -27,25 +27,10 @@ import {
   MISSING,
   SECTION_HEADING_CLASSES,
   ShowInScheduleLink,
-  type AnalysisColumn,
-  type AnalysisColumnKind,
 } from '@/features/analytics/tab-parts';
 import { cn } from '@/lib/utils';
 
 const CHART_HEIGHT = 320;
-
-/** How the "Due but not finished" columns are set. */
-const DUE_KINDS: Record<(typeof DUE_COLUMNS)[number], AnalysisColumnKind> = {
-  Code: 'code',
-  Name: 'name',
-  'Baseline finish': 'figure',
-  'Finish now': 'figure',
-  Status: 'text',
-};
-const DUE_TABLE_COLUMNS: readonly AnalysisColumn[] = DUE_COLUMNS.map((label) => ({
-  label,
-  kind: DUE_KINDS[label],
-}));
 
 /** A note under the chart or the figures, with an icon so it reads as one. */
 function Note({ text }: { text: string }): ReactElement {
@@ -94,7 +79,7 @@ function CurveChart({
   const table = useMemo(
     () => ({
       caption: PROGRESS_BY_UPDATE_CAPTION,
-      columns: [...PROGRESS_BY_UPDATE_COLUMNS],
+      columns: PROGRESS_BY_UPDATE_COLUMNS.map((column) => column.label),
       rows: memberRows(curves, members, hoursPerDay),
     }),
     [curves, members, hoursPerDay],
@@ -155,7 +140,7 @@ function DueButNotFinished({ data }: { data: DashboardData }): ReactElement {
         {/* The section's heading shows the title; the caption names the table. */}
         <AnalysisTable
           caption={DUE_TITLE}
-          columns={DUE_TABLE_COLUMNS}
+          columns={DUE_COLUMNS}
           actions
           rows={curves.dueNotFinished.map((activity, index) => ({
             key: activity.key,

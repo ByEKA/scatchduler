@@ -38,6 +38,19 @@ export const CRITICAL_REASON_LABELS: Record<CriticalReason, string> = {
 /** Stands for a value that doesn't exist: a missing code, date or figure. */
 export const MISSING = '—';
 
+/**
+ * How a table column is set, on screen (tab-parts.tsx) and in the analysis PDF: `code` in
+ * monospace on one line, `name` wrapping (it takes the free width), `figure` (dates and days) on
+ * one line with tabular figures, and `text` as it comes.
+ */
+export type AnalysisColumnKind = 'code' | 'name' | 'figure' | 'text';
+
+/** A table column: its header and how its cells are set. */
+export interface AnalysisColumn {
+  label: string;
+  kind: AnalysisColumnKind;
+}
+
 /** The schedule's code, trimmed, or "—" without one. */
 export function codeText(code: string | null): string {
   const trimmed = code?.trim() ?? '';

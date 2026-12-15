@@ -11,6 +11,7 @@ import {
   formatPoints,
   memberLabel,
   MISSING,
+  type AnalysisColumn,
 } from '@/features/analytics/labels';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import { ACTIVITY_STATUS_LABELS } from '@/features/schedule/grid-views';
@@ -27,21 +28,30 @@ export const DEVIATION_LABELS = [
   'BEI',
 ] as const;
 
-/** The per-member table's caption and columns (R22); it is also the chart's Table view. */
+/**
+ * The per-member table's caption and columns (R22): on screen it is the chart's Table view, and
+ * the analysis PDF prints it under the curve.
+ */
 export const PROGRESS_BY_UPDATE_CAPTION = 'Progress by update';
-export const PROGRESS_BY_UPDATE_COLUMNS = [
-  'Schedule',
-  'Status date',
-  'Planned (early)',
-  'Planned (late)',
-  'Actual',
-  'Difference',
-  'Schedule position',
-] as const;
+export const PROGRESS_BY_UPDATE_COLUMNS: readonly AnalysisColumn[] = [
+  { label: 'Schedule', kind: 'name' },
+  { label: 'Status date', kind: 'figure' },
+  { label: 'Planned (early)', kind: 'figure' },
+  { label: 'Planned (late)', kind: 'figure' },
+  { label: 'Actual', kind: 'figure' },
+  { label: 'Difference', kind: 'figure' },
+  { label: 'Schedule position', kind: 'figure' },
+];
 
 /** "Due but not finished": its title and columns (R22). */
 export const DUE_TITLE = 'Due but not finished';
-export const DUE_COLUMNS = ['Code', 'Name', 'Baseline finish', 'Finish now', 'Status'] as const;
+export const DUE_COLUMNS: readonly AnalysisColumn[] = [
+  { label: 'Code', kind: 'code' },
+  { label: 'Name', kind: 'name' },
+  { label: 'Baseline finish', kind: 'figure' },
+  { label: 'Finish now', kind: 'figure' },
+  { label: 'Status', kind: 'text' },
+];
 
 /** The Progress tab's notes (R18, R19, R22; plan call 8). */
 export const WEIGHT_NOTE =

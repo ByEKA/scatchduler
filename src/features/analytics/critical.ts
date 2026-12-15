@@ -3,7 +3,12 @@
 // no React.
 import type { PeriodAnalysis } from '@/data/schedule-types';
 import type { StackedBarSpec } from '@/features/analytics/charts/bar-chart';
-import { codeText, CRITICAL_REASON_LABELS, formatDays } from '@/features/analytics/labels';
+import {
+  codeText,
+  CRITICAL_REASON_LABELS,
+  formatDays,
+  type AnalysisColumn,
+} from '@/features/analytics/labels';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { AnalysisMember } from '@/hooks/analysis-members';
 
@@ -17,21 +22,27 @@ export const CRITICAL_SEGMENT_LABELS: Record<CriticalSegment, string> = {
   still: 'Still critical',
 };
 
-/** The lists' columns (R16); "Still critical" has no Reason column. */
-export function criticalColumns(segment: CriticalSegment): string[] {
-  const columns = ['Code', 'Name', 'Float before', 'Float now', 'Finish now'];
-  return segment === 'still' ? columns : [...columns, 'Reason'];
+/** The lists' columns (R16), on screen and in the analysis PDF; "Still critical" has no Reason. */
+export function criticalColumns(segment: CriticalSegment): AnalysisColumn[] {
+  const columns: AnalysisColumn[] = [
+    { label: 'Code', kind: 'code' },
+    { label: 'Name', kind: 'name' },
+    { label: 'Float before', kind: 'figure' },
+    { label: 'Float now', kind: 'figure' },
+    { label: 'Finish now', kind: 'figure' },
+  ];
+  return segment === 'still' ? columns : [...columns, { label: 'Reason', kind: 'text' }];
 }
 
-/** The float erosion table's columns (R17). */
-export const FLOAT_EROSION_COLUMNS = [
-  'Code',
-  'Name',
-  'Float before',
-  'Float now',
-  'Change',
-  'Critical',
-] as const;
+/** The float erosion table's columns (R17), on screen and in the analysis PDF. */
+export const FLOAT_EROSION_COLUMNS: readonly AnalysisColumn[] = [
+  { label: 'Code', kind: 'code' },
+  { label: 'Name', kind: 'name' },
+  { label: 'Float before', kind: 'figure' },
+  { label: 'Float now', kind: 'figure' },
+  { label: 'Change', kind: 'figure' },
+  { label: 'Critical', kind: 'text' },
+];
 
 /** "Critical activities: {before} → {now} · {j} joined · {l} left" (R16). */
 export function criticalSummary(analysis: PeriodAnalysis): string {

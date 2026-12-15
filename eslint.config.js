@@ -38,28 +38,35 @@ const PARSER_LIBRARY_SUBPATHS = {
   message: PARSER_LIBRARY_MESSAGE,
 };
 
-// Release 1 spec §5.4 and R33: jspdf loads only when the user exports a PDF, so only these report
-// modules import it, and the app loads them through import(). Type imports are erased, so they're
-// allowed anywhere (pdf-fonts.ts takes a jsPDF document).
+// Release 1 spec §5.4 and R33 (Release 2 spec R33): jspdf loads only when the user exports a PDF,
+// so only these report modules import it, and the app loads them through import(). Type imports are
+// erased, so they're allowed anywhere (pdf-fonts.ts takes a jsPDF document).
 const PDF_REPORT_FILES = [
   'src/features/report/pdf-draw2d.ts',
   'src/features/report/render-report.ts',
+  'src/features/report/render-analysis-report.ts',
 ];
 const PDF_LIBRARY_PATTERN = {
   regex: '^jspdf(?:/|$)',
   allowTypeImports: true,
-  message: `jspdf is imported only by ${PDF_REPORT_FILES.join(' and ')}; elsewhere use import().`,
+  message: `jspdf is imported only by ${PDF_REPORT_FILES.join(', ')}; elsewhere use import().`,
 };
 // The PDF modules carry jspdf and the embedded font, so only the import() in
 // src/features/report/export-pdf.ts loads them (no-restricted-imports doesn't check import()).
-// Between themselves they import statically: render-report → pdf-draw2d → pdf-fonts.
+// Between themselves they import statically: render-report and render-analysis-report →
+// pdf-draw2d → pdf-fonts.
 const pdfModulesPattern = (modules) => ({
   regex: `^(?:@/features/report/|\\.{1,2}/(?:.*/)?)(?:${modules.join('|')})$`,
   allowTypeImports: true,
   message:
     'The PDF report modules load only through import() in src/features/report/export-pdf.ts.',
 });
-const PDF_MODULES_PATTERN = pdfModulesPattern(['pdf-draw2d', 'pdf-fonts', 'render-report']);
+const PDF_MODULES_PATTERN = pdfModulesPattern([
+  'pdf-draw2d',
+  'pdf-fonts',
+  'render-report',
+  'render-analysis-report',
+]);
 
 // `group` patterns follow .gitignore rules: a bare '@/data' also matches '@/data/' as the parent
 // of '@/data/types', and a file under an excluded parent can't be re-included by '!@/data/types'.
@@ -213,7 +220,10 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          patterns: [...UI_IMPORT_PATTERNS, pdfModulesPattern(['render-report'])],
+          patterns: [
+            ...UI_IMPORT_PATTERNS,
+            pdfModulesPattern(['render-report', 'render-analysis-report']),
+          ],
           paths: PARSER_LIBRARY_PATHS,
         },
       ],

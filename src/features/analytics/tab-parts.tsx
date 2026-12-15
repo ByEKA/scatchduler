@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { FOCUS_OUTLINE_CLASSES } from '@/components/layout/top-bar-parts';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { DashboardData } from '@/features/analytics/dashboard-data';
+import type { AnalysisColumn, AnalysisColumnKind } from '@/features/analytics/labels';
 import { scheduleLink } from '@/features/analytics/links';
 import { cn } from '@/lib/utils';
 
@@ -63,17 +64,6 @@ export function FigureTiles({
       ))}
     </dl>
   );
-}
-
-/**
- * How a column's cells are set: `code` in monospace on one line, `name` wrapping, `figure` (dates
- * and days) on one line with tabular figures, and `text` as it comes.
- */
-export type AnalysisColumnKind = 'code' | 'name' | 'figure' | 'text';
-
-export interface AnalysisColumn {
-  label: string;
-  kind: AnalysisColumnKind;
 }
 
 export interface AnalysisRow {

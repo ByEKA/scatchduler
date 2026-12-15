@@ -102,3 +102,44 @@ export async function seedDashboardData(): Promise<DashboardData> {
     },
   };
 }
+
+/** `count` copies of `item`, each with its own key and code (`X000`, `X001`, …). */
+function copies<T extends { key: string; code: string }>(item: T | undefined, count: number): T[] {
+  if (count > 0 && item === undefined) throw new Error('The seed has no entry to copy.');
+  return Array.from({ length: count }, (_, index) => ({
+    ...item!,
+    key: `${item!.key}-copy-${index}`,
+    code: `X${String(index).padStart(3, '0')}`,
+  }));
+}
+
+/**
+ * `data` with longer or emptier lists in its period analysis (Release 2 plan Task 14, R32):
+ * `extraCriticalDrivers` more activities critical now, copies of the seed's first, and the Joined,
+ * Left and Float erosion lists replaced by `joined`, `left` and `floatErosion` copies of the
+ * seed's first entry of each (0 empties a list).
+ */
+export function withPeriodLists(
+  data: DashboardData,
+  lists: { extraCriticalDrivers: number; joined: number; left: number; floatErosion: number },
+): DashboardData {
+  const analysis = data.period.analysis;
+  if (analysis === null) throw new Error('The period analysis is missing.');
+  const driver = analysis.activities.find((activity) => activity.criticalNow);
+  return {
+    ...data,
+    period: {
+      status: 'ready',
+      analysis: {
+        ...analysis,
+        activities: [...analysis.activities, ...copies(driver, lists.extraCriticalDrivers)],
+        critical: {
+          ...analysis.critical,
+          joined: copies(analysis.critical.joined[0], lists.joined),
+          left: copies(analysis.critical.left[0], lists.left),
+        },
+        floatErosion: copies(analysis.floatErosion[0], lists.floatErosion),
+      },
+    },
+  };
+}

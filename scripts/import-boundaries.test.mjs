@@ -110,6 +110,35 @@ describe('import boundaries (S7)', () => {
     ['src/features/report/render-report.ts', "import { registerPdfFonts } from './pdf-fonts';", 0],
     ['src/features/report/render-report.ts', "import { seed } from '@/data/mock/seed';", 1],
     ['src/features/report/a.test.ts', "import { renderReport } from './render-report';", 0],
+    // Release 2 spec R33: the analysis PDF joins the PDF modules, and page-frame.ts (no jsPDF)
+    // stays outside them.
+    [
+      'src/features/analytics/a.tsx',
+      "import { renderAnalysisReport } from '@/features/report/render-analysis-report';",
+      1,
+    ],
+    ['src/features/report/render-analysis-report.ts', "import { jsPDF } from 'jspdf';", 0],
+    [
+      'src/features/report/render-analysis-report.ts',
+      "import { PdfDraw2D } from './pdf-draw2d';",
+      0,
+    ],
+    [
+      'src/features/report/render-report.ts',
+      "import { renderAnalysisReport } from './render-analysis-report';",
+      1,
+    ],
+    [
+      'src/features/report/export-pdf.ts',
+      "import { renderAnalysisReport } from './render-analysis-report';",
+      1,
+    ],
+    [
+      'src/features/report/export-pdf.ts',
+      "export const load = () => import('./render-analysis-report');",
+      0,
+    ],
+    ['src/features/report/page-frame.ts', "import { jsPDF } from 'jspdf';", 1],
   ])('%s: %s gives %i restricted-import errors', async (filePath, code, errors) => {
     expect(await restrictedImports(filePath, code)).toBe(errors);
   });

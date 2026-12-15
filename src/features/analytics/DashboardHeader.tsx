@@ -1,4 +1,6 @@
+import { FileDown } from 'lucide-react';
 import type { ReactElement } from 'react';
+import { Button } from '@/components/ui/button';
 import type { ID } from '@/data/types';
 import { HELP_TEXT, seriesLine } from '@/features/analytics/labels';
 import { PeriodPicker } from '@/features/analytics/PeriodPicker';
@@ -7,7 +9,7 @@ import type { AnalysisMember, LeftOutMember } from '@/hooks/analysis-members';
 
 /**
  * The Dashboard's header (Release 2 spec §4.8 R24): the series line with the help text under it,
- * the "Schedules" popover and the period picker (R7).
+ * the "Schedules" popover, the period picker (R7) and "Export PDF" (R32).
  */
 export function DashboardHeader({
   members,
@@ -16,6 +18,7 @@ export function DashboardHeader({
   to,
   onFromChange,
   onToChange,
+  onExportPdf,
 }: {
   members: readonly AnalysisMember[];
   leftOut: readonly LeftOutMember[];
@@ -23,6 +26,8 @@ export function DashboardHeader({
   to: AnalysisMember;
   onFromChange(scheduleId: ID): void;
   onToChange(scheduleId: ID): void;
+  /** Opens the analysis PDF's export dialog. */
+  onExportPdf(): void;
 }): ReactElement {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -39,6 +44,16 @@ export function DashboardHeader({
           onFromChange={onFromChange}
           onToChange={onToChange}
         />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="border-input bg-card dark:bg-card"
+          onClick={onExportPdf}
+        >
+          <FileDown aria-hidden="true" />
+          Export PDF
+        </Button>
       </div>
     </div>
   );

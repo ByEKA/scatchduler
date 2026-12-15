@@ -1,5 +1,5 @@
 import { ChartColumn, Info, TriangleAlert } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { PAGE_HEADING_CLASSES } from '@/components/common/PlaceholderPage';
@@ -12,6 +12,7 @@ import { CriticalPathTab } from '@/features/analytics/CriticalPathTab';
 import { DashboardHeader } from '@/features/analytics/DashboardHeader';
 import type { DashboardData } from '@/features/analytics/dashboard-data';
 import { DelaysTab } from '@/features/analytics/DelaysTab';
+import { ExportAnalysisDialog } from '@/features/analytics/ExportAnalysisDialog';
 import { leftOutText, noticeText } from '@/features/analytics/labels';
 import { OverviewTab } from '@/features/analytics/OverviewTab';
 import { ProgressTab } from '@/features/analytics/ProgressTab';
@@ -159,7 +160,8 @@ function SeriesError({ onRetry }: { onRetry(): void }): ReactElement {
 /**
  * The analyses of one project (Release 2 spec §4.8): one engine for every analysis hook, the
  * series, the period from the URL, and the current tab. The split runs only on Overview and Delays,
- * the curves only on Overview and Progress. Nothing here writes.
+ * the curves only on Overview and Progress, and both while the export dialog is open, since the
+ * analysis PDF prints them (R32). Nothing here writes.
  */
 function ProjectDashboard({
   workspaceId,
@@ -171,6 +173,7 @@ function ProjectDashboard({
   tab: DashboardTab;
 }): ReactElement {
   const engine = useScheduleEngine();
+  const [exportOpen, setExportOpen] = useState(false);
   const series = useAnalysisSeries(project.id, engine);
   const { from, to, setFrom, setTo } = useAnalysisPeriod(series.members);
   const period = usePeriodAnalysis(engine, series, from, to);
@@ -179,13 +182,13 @@ function ProjectDashboard({
     series,
     from,
     to,
-    tab.slug === 'overview' || tab.slug === 'delays',
+    exportOpen || tab.slug === 'overview' || tab.slug === 'delays',
   );
   const curves = useProgressCurves(
     engine,
     series,
     to,
-    tab.slug === 'overview' || tab.slug === 'progress',
+    exportOpen || tab.slug === 'overview' || tab.slug === 'progress',
   );
 
   const basePath = `/w/${workspaceId}/p/${project.id}/dashboard`;
@@ -233,10 +236,12 @@ function ProjectDashboard({
         to={to}
         onFromChange={setFrom}
         onToChange={setTo}
+        onExportPdf={() => setExportOpen(true)}
       />
       <AnalysisNotices leftOut={series.leftOut} notices={series.notices} />
       <DashboardTabs basePath={basePath} current={tab} />
       <Tab data={data} />
+      <ExportAnalysisDialog open={exportOpen} onOpenChange={setExportOpen} data={data} />
     </div>
   );
 }
