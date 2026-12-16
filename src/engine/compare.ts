@@ -85,11 +85,16 @@ function variance(
   return workingMinutesBetween(calendar, toMinutes(current), toMinutes(baseline));
 }
 
-/** The latest shown finish of the document's activities (R18); `null` when none has one. */
+/**
+ * The latest shown finish of the document's activities (R18), WBS summaries left out (Release 2
+ * D25): in Calculated mode a summary has no calculated result and would show its stale imported
+ * dates. `null` when no other activity has a finish.
+ */
 export function latestShownFinish(document: ScheduleDocument): WallClock | null {
   let latest: WallClock | null = null;
   let latestMinute = Number.NEGATIVE_INFINITY;
   for (const activity of document.activities) {
+    if (activity.type === 'wbs_summary') continue;
     const { finish } = activityDisplayDates(document, activity);
     if (finish === null) continue;
     const minute = toMinutes(finish);

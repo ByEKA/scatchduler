@@ -72,14 +72,14 @@ describe('versionDigest (R5, §5.1)', () => {
     });
   });
 
-  it('leaves WBS summaries out but takes the forecast finish over every activity', () => {
+  it('leaves WBS summaries out, the forecast finish included (D25)', () => {
     const document = importedDocument('2026-01-05T08:00', [
       importedActivity('A', '2026-01-05T08:00', '2026-01-09T17:00', 0),
       importedActivity('S', '2026-01-05T08:00', '2026-01-30T17:00', 0, { type: 'wbs_summary' }),
     ]);
     const digest = versionDigest(document);
     expect(digest.activities.map((a) => a.code)).toEqual(['A']);
-    expect(digest.forecastFinish).toBe('2026-01-30T17:00');
+    expect(digest.forecastFinish).toBe('2026-01-09T17:00');
   });
 
   it('resolves calendars as the solve does', () => {

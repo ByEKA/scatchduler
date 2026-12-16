@@ -221,6 +221,20 @@ describe('splitPeriod details (Task 5 review, D23)', () => {
     expect(withSummary.ok && withSummary.progress).toBe(960);
   });
 
+  it("never calls this app's finish approximate over a WBS summary's stale dates (D25)", () => {
+    const from = calculatedDocument(plan({ linked: true }));
+    const stale = {
+      ...from,
+      activities: [
+        ...from.activities,
+        importedActivity('W', '2026-01-05T08:00', '2026-03-31T17:00', 0, { type: 'wbs_summary' }),
+      ],
+    };
+    const split = splitPeriod(stale, stale, CALENDAR, CALCULATED_AT);
+    expect(split).toEqual(splitPeriod(from, from, CALENDAR, CALCULATED_AT));
+    expect(split).toMatchObject({ ok: true, engineFinishGap: 0 });
+  });
+
   it("keeps From's status date in the half-step when To has none", () => {
     const from = calculatedDocument(withProgress(plan({ linked: true }), '2026-02-02T08:00', {}));
     const to = { ...from, settings: { ...from.settings, statusDate: null } };

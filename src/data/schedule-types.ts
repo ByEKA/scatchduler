@@ -325,7 +325,7 @@ export interface DigestActivity {
 export interface VersionDigest {
   /** The document's `settings.statusDate` (R2). */
   statusDate: WallClock | null;
-  /** The latest shown finish over every activity (Release 1 R18). */
+  /** The latest shown finish, WBS summaries left out (Release 1 R18, Release 2 D25). */
   forecastFinish: WallClock | null;
   /** The project rollup's % complete. */
   percentComplete: number | null;

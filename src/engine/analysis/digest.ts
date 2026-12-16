@@ -78,8 +78,8 @@ function predecessorKeysBySuccessor(document: ScheduleDocument): Map<string, str
  * `activityLateDates` and the float of `activityFloat`, which read the calculated results only in
  * Calculated mode. The % complete is the project rollup's. Activities are keyed by `codeKey`; WBS
  * summaries are left out, and of a code key that appears more than once only the first occurrence
- * is kept. The forecast finish is the latest shown finish over every activity, WBS summaries
- * included (Release 1 R18). Calendars resolve as the solve resolves them: elapsed activities and
+ * is kept. The forecast finish is the latest shown finish, WBS summaries left out as well (Release
+ * 1 R18, D25). Calendars resolve as the solve resolves them: elapsed activities and
  * schedules without calendars run on the 24-hour calendar (`calendarId: null`), and an unknown
  * calendar id falls back to the default calendar.
  */

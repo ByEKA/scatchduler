@@ -3,7 +3,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { ScheduleActivity, ScheduleDocument } from '@/data/schedule-types';
 import { solve } from '@/engine';
-import { compareSchedules } from '@/engine/compare';
+import { importedActivity } from '@/engine/analysis/testing';
+import { compareSchedules, latestShownFinish } from '@/engine/compare';
 import { makeActivity, makeDocument, makeRelationship } from '@/engine/testing';
 
 function calculated(activities: ScheduleActivity[]): ScheduleDocument {
@@ -131,6 +132,36 @@ describe('compareSchedules properties (spec §6)', () => {
       ),
       { numRuns: 50 },
     );
+  });
+});
+
+describe('latestShownFinish (Release 1 R18, Release 2 D25)', () => {
+  it("leaves out a WBS summary's stale imported finish in Calculated mode", () => {
+    const doc = current();
+    // A summary has no calculated result, so it would show its imported dates (Release 1 §5.1).
+    const withSummary = {
+      ...doc,
+      activities: [
+        ...doc.activities,
+        importedActivity('S', '2026-01-05T08:00', '2026-03-31T17:00', 0, { type: 'wbs_summary' }),
+      ],
+    };
+    expect(latestShownFinish(withSummary)).toBe('2026-01-23T17:00');
+    expect(compareSchedules(withSummary, baseline())).toMatchObject({
+      forecastFinish: '2026-01-23T17:00',
+      finishVariance: -480,
+    });
+    expect(compareSchedules(baseline(), withSummary)).toMatchObject({
+      baselineFinish: '2026-01-23T17:00',
+    });
+  });
+  it('is null when only WBS summaries have a finish', () => {
+    const doc = makeDocument({
+      activities: [
+        importedActivity('S', '2026-01-05T08:00', '2026-03-31T17:00', 0, { type: 'wbs_summary' }),
+      ],
+    });
+    expect(latestShownFinish(doc)).toBeNull();
   });
 });
 
