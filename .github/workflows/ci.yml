@@ -26,6 +26,12 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # CLI 2.121.0 defaults to Auth v2.197.0, which accepts AI tokens on PUT /user and the other
+      # account endpoints, so the Auth probes (D24) would fail. v2.199.0 refuses them and is the
+      # hosted project's version. Locally `supabase link` writes the same pin file.
+      - name: Pin the Auth version
+        run: mkdir -p supabase/.temp && echo v2.199.0 > supabase/.temp/gotrue-version
+      - run: npm run db:keys
       - run: npx supabase start
       - run: npm run db:env
       - run: npm run db:reset

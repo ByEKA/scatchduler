@@ -5,6 +5,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseClient, type AppSupabaseClient } from '@/data/supabase/client';
 import type { Database } from '@/data/supabase/database.types';
+import type { ID } from '@/data/types';
 import { SupabaseAuthService } from '@/data/supabase/SupabaseAuthService';
 import { SupabaseRepository } from '@/data/supabase/SupabaseRepository';
 import type { AuthFixture } from '@/test/contract/auth.contract';
@@ -26,8 +27,29 @@ export async function signedInClient(email: string, password: string): Promise<A
 }
 
 /** A tag no other fixture uses; lowercase, because stored emails are. */
-function freshTag(): string {
+export function freshTag(): string {
   return `k${Date.now().toString(36)}${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * A fresh confirmed account, signed in on the publishable key (the AI connection tests, Release 3
+ * plan Task 1). Each call makes its own user, so tests never share sessions, grants or tokens.
+ */
+export async function createSignedInUser(): Promise<{
+  client: AppSupabaseClient;
+  userId: ID;
+  email: string;
+}> {
+  const email = `ai.${freshTag()}@example.com`;
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password: PASSWORD,
+    email_confirm: true,
+    user_metadata: { first_name: 'Ai', last_name: 'Tester' },
+  });
+  if (error) throw new Error(`Creating ${email} failed: ${error.message}`, { cause: error });
+  const client = await signedInClient(email, PASSWORD);
+  return { client, userId: data.user.id, email };
 }
 
 export const makeSupabaseRepositoryFixture: MakeRepositoryFixture = async ({

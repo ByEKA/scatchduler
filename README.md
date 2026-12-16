@@ -39,7 +39,8 @@ Open http://localhost:5173. This runs on the mock data layer: a fresh mock datab
 | `check:contrast` | `node scripts/check-contrast.mjs` | WCAG contrast check over the color tokens in `src/index.css` |
 | `check:secrets` | `node scripts/check-secrets.mjs` | fails if `dist/` contains a secret key; run it after a build |
 | `check` | `npm run typecheck && npm run lint && npm run test && npm run check:contrast` | all static checks and unit tests |
-| `db:start` / `db:stop` | `supabase start` / `supabase stop` | start or stop the local Supabase stack in Docker |
+| `db:keys` | `node scripts/ensure-signing-key.mjs` | create the local Auth signing key `supabase/signing_keys.json` (git-ignored) when it is missing |
+| `db:start` / `db:stop` | `npm run db:keys && supabase start` / `supabase stop` | start or stop the local Supabase stack in Docker |
 | `db:reset` | `supabase db reset && tsx scripts/seed-local.ts` | rebuild the local database from the migrations and load the seed |
 | `db:env` | `tsx scripts/write-local-env.ts` | write `.env.supabase.local` (local API URL and publishable key) from `supabase status` |
 | `db:types` | `supabase gen types typescript --local > src/data/supabase/database.types.ts` | regenerate the database types after a schema change |
@@ -93,6 +94,8 @@ npm run db:reset      # apply the migrations and load the seed
 npm run db:env        # write .env.supabase.local with the local URL and publishable key
 npm run dev:supabase  # dev server on http://localhost:5173 against the local stack
 ```
+
+On a clone that isn't linked to the cloud project, pin the Auth version once before the first `npm run db:start`: `mkdir -p supabase/.temp && echo v2.199.0 > supabase/.temp/gotrue-version`. Otherwise Supabase CLI 2.121.0 starts Auth v2.197.0, which accepts AI tokens on its account endpoints, and the Auth probes in `integration/ai-auth.itest.ts` fail. CI writes the same pin, and `supabase link` writes the hosted project's version there.
 
 `npm run dev:supabase` uses Vite mode `supabase`: `.env.supabase` (committed, `VITE_DATA_SOURCE=supabase`) plus `.env.supabase.local` (git-ignored, written by `db:env`). `npm run dev` stays on the mock. Emails the local stack sends (invitations, password resets) land in the local mail catcher, Mailpit, whose URL `npx supabase status` prints (normally http://127.0.0.1:54324). `npm run db:stop` stops the stack and keeps its data.
 

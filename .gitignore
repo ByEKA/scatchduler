@@ -13,6 +13,9 @@ test-results-supabase
 *.local
 supabase/.temp
 supabase/.branches
+# The local Auth signing key (`npm run db:keys`) and local function secrets: never committed
+supabase/signing_keys.json
+supabase/functions/.env
 .wrangler
 .dev.vars*
 
