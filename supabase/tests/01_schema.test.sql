@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(50);
+select plan(55);
 
 select has_table('public', t, format('table public.%s exists', t))
   from unnest(array['profiles', 'subscriptions', 'workspaces', 'workspace_members', 'workspace_invitations',
@@ -46,6 +46,27 @@ select is((select updated_at from public.projects where code = 'P1'), '2026-02-0
 insert into public.schedules (project_id, name, source) values (tests.project_id('P1'), 'Baseline', 'blank');
 select is((select status_date from public.schedules where name = 'Baseline' and project_id = tests.project_id('P1')), '2026-10-12'::date, 'a new schedule copies the project status date');
 select is((select updated_at from public.projects where code = 'P1'), now(), 'a new schedule touches its project');
+
+create function tests.refuses_ai(p_schema text, p_table text) returns boolean language sql stable as $$
+  select exists (select 1 from pg_policies p
+                 where p.schemaname = p_schema and p.tablename = p_table and p.policyname = 'no_ai_tokens'
+                   and p.permissive = 'RESTRICTIVE' and p.cmd = 'ALL' and p.roles = '{public}'
+                   and p.qual like '%is_ai_token%' and p.with_check like '%is_ai_token%') $$;
+select is_empty($$
+  select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and not tests.refuses_ai('public', c.relname) $$,
+  'every RLS table in public refuses AI tokens (R6)');
+select ok(tests.refuses_ai('storage', 'objects'), 'storage.objects refuses AI tokens on every bucket (R6)');
+select ok(to_regclass('realtime.messages') is null or tests.refuses_ai('realtime', 'messages'),
+  'realtime.messages refuses AI tokens when it exists (call 10)');
+select is_empty($$ select tablename from pg_publication_tables where pubname = 'supabase_realtime' $$,
+  'no table is published to Realtime (call 10)');
+select is_empty($$
+  select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef and p.prosrc like '%auth.uid()%'
+    and p.prosrc not like '%app.refuse_ai_token()%'
+    and p.proname not in ('update_member_role', 'remove_member') -- they refuse through app.has_role (call 8)
+  $$, 'every definer RPC that reads auth.uid() refuses AI tokens first (R6 layer 2, call 8)');
 
 select * from finish();
 rollback;

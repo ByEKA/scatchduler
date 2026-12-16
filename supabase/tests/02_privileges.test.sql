@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(46);
+select plan(51);
 
 select is_empty($$ select table_name from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public' $$,
   'anon has no privileges on public tables');
@@ -39,16 +39,18 @@ select column_privs_are('public', 'schedules', c, 'authenticated', array['SELECT
   from unnest(array['copied_from_id', 'data_revision', 'locked_by']) as c;
 select table_privs_are('public', 'schedule_items', 'authenticated', array['SELECT'], 'schedule_items is readable by signed-in users');
 select table_privs_are('public', 'schedule_items', 'anon', array[]::text[], 'anon cannot read schedule_items');
-select is_empty($$
+select set_eq($$
   select n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')'
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'app') and has_function_privilege('anon', p.oid, 'execute') $$,
-  'anon can execute no app function');
+  $$ values ('app.is_ai_token()'), ('app.refuse_ai_tokens()') $$,
+  'anon can execute only the two boundary functions (call 9)');
 select set_eq($$
   select n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')'
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'app') and has_function_privilege('authenticated', p.oid, 'execute') $$,
   $$ values ('app.display_name(uuid)'), ('app.my_project_ids(text)'), ('app.my_workspace_ids(text)'),
+            ('app.is_ai_token()'), ('app.refuse_ai_tokens()'),
             ('public.acquire_schedule_lock(uuid)'),
             ('public.copy_schedule(uuid, uuid, text, text, uuid, boolean, text, text)'),
             ('public.create_folder(uuid, uuid, text)'),
@@ -70,7 +72,12 @@ select set_eq($$
             ('public.start_schedule_update(uuid, uuid, text, text, date, integer, boolean, text, text)'),
             ('public.update_member_role(uuid, uuid, text)'),
             ('public.update_schedule_details(uuid, text, text, date, text, text, integer)') $$,
-  'signed-in users can execute exactly the twenty-four RPCs and three app helpers');
+  'signed-in users can execute exactly the twenty-four RPCs and five app helpers');
+select ok(has_schema_privilege('anon', 'app', 'usage'), 'anon uses schema app for the pre-request');
+select ok(has_schema_privilege('service_role', 'app', 'usage'), 'service_role uses schema app for the pre-request');
+select function_privs_are('app', 'refuse_ai_tokens', array[]::text[], 'service_role', array['EXECUTE'], 'service_role runs the pre-request');
+select function_privs_are('app', 'refuse_ai_token', array[]::text[], 'authenticated', array[]::text[], 'refuse_ai_token is internal');
+select function_privs_are('app', 'refuse_ai_token', array[]::text[], 'anon', array[]::text[], 'refuse_ai_token is internal for anon too');
 
 select * from finish();
 rollback;
