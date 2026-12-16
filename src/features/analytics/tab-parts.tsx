@@ -143,7 +143,7 @@ const LINK_CLASSES = cn(
 
 /**
  * "Show in schedule" (R28): opens `scheduleId` in the schedule editor with the activity selected,
- * named "Show {code} in schedule" for screen readers.
+ * named "Show in schedule: {code}" for screen readers, the visible text first (D29).
  */
 export function ShowInScheduleLink({
   data,
@@ -159,7 +159,7 @@ export function ShowInScheduleLink({
   return (
     <Link
       to={scheduleLink(data.workspaceId, data.project.id, scheduleId, activityId)}
-      aria-label={`Show ${code} in schedule`}
+      aria-label={`Show in schedule: ${code}`}
       className={LINK_CLASSES}
     >
       Show in schedule

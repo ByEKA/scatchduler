@@ -175,14 +175,20 @@ function splitOf(data: DashboardData): AnalysisSplit {
 
 function delaysPage(data: DashboardData): DelaysPageModel {
   const { members, movements } = data;
-  const toIndex = members.findIndex((member) => member.schedule.id === data.to.schedule.id);
+  const indexOf = (id: string) => members.findIndex((member) => member.schedule.id === id);
   const analysis = data.period.analysis;
   const drivers =
     analysis === null ? null : driverRows(analysis, { criticalOnly: true, tags: new Set() });
   return {
     id: 'delays',
     kind: 'delays',
-    waterfall: waterfallSpec(members, movements, toIndex, data.analysisCalendar.hoursPerDay),
+    waterfall: waterfallSpec(
+      members,
+      movements,
+      indexOf(data.from.schedule.id),
+      indexOf(data.to.schedule.id),
+      data.analysisCalendar.hoursPerDay,
+    ),
     split: splitOf(data),
     counts:
       analysis === null

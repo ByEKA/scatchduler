@@ -92,13 +92,18 @@ it('notes a To without a status date on the Progress page, and only then (R22, R
   });
 });
 
-it("outlines To's bar in the Delays waterfall, as the tab does (R31 b, R32)", async () => {
+it("outlines the chosen period's bars in the Delays waterfall, as the tab does (R31 b, R32, D27)", async () => {
   const data = await seedDashboardData();
-  const toIndex = data.members.indexOf(data.to);
-  expect(toIndex).toBe(2);
   expect(data.members.indexOf(data.from)).toBe(1);
+  expect(data.members.indexOf(data.to)).toBe(2);
   const [delays] = buildAnalysisReportModel(data, [], ['delays']).pages;
-  expect(delays?.kind === 'delays' && delays.waterfall.highlight).toBe(toIndex);
+  expect(delays?.kind === 'delays' && delays.waterfall.highlight).toEqual({ first: 2, last: 2 });
+  const wide = { ...data, from: data.members[0]! };
+  const [widePage] = buildAnalysisReportModel(wide, [], ['delays']).pages;
+  expect(widePage?.kind === 'delays' && widePage.waterfall.highlight).toEqual({
+    first: 1,
+    last: 2,
+  });
 });
 
 it("names From in the split's note on this app's finish (R13, R32)", async () => {

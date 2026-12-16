@@ -144,29 +144,43 @@ export function countItems(
   });
 }
 
+/** Each member's finish movement since the reference in days, and the format of a day count. */
+function movementDays(
+  members: readonly AnalysisMember[],
+  movements: ReadonlyArray<number | null>,
+  hoursPerDay: number,
+): Pick<WaterfallSpec, 'cumulative' | 'format'> {
+  const perDay = minutesPerDay(hoursPerDay);
+  return {
+    cumulative: members.map((_, index) => {
+      const minutes = movements[index] ?? null;
+      return minutes === null ? null : minutes / perDay;
+    }),
+    format: (days) => formatDays(days * perDay, hoursPerDay),
+  };
+}
+
 /**
  * The "Finish movement by update" waterfall (R31 b): one category per member, labelled with its
  * code; `cumulative[i]` is member i's finish movement since the reference in days of the analysis
- * calendar. The To member's bar is outlined, and each label is the step in signed days.
+ * calendar. The chosen period's bars, from the member after From through To, are outlined (D27),
+ * and each label is the step in signed days.
  */
 export function waterfallSpec(
   members: readonly AnalysisMember[],
   movements: ReadonlyArray<number | null>,
+  fromIndex: number,
   toIndex: number,
   hoursPerDay: number,
 ): WaterfallSpec {
-  const perDay = minutesPerDay(hoursPerDay);
   return {
     title: 'Finish movement by update',
     xTitle: 'Update',
     yTitle: 'Days since baseline',
     labels: members.map((member) => codeText(member.schedule.code)),
-    cumulative: members.map((_, index) => {
-      const minutes = movements[index] ?? null;
-      return minutes === null ? null : minutes / perDay;
-    }),
-    highlight: toIndex < 0 ? null : toIndex,
-    format: (days) => formatDays(days * perDay, hoursPerDay),
+    ...movementDays(members, movements, hoursPerDay),
+    highlight:
+      fromIndex >= 0 && toIndex > fromIndex ? { first: fromIndex + 1, last: toIndex } : null,
   };
 }
 
@@ -177,10 +191,9 @@ export function waterfallSpec(
 export function waterfallTable(
   members: readonly AnalysisMember[],
   movements: ReadonlyArray<number | null>,
-  toIndex: number,
   hoursPerDay: number,
 ): { columns: string[]; rows: string[][] } {
-  const spec = waterfallSpec(members, movements, toIndex, hoursPerDay);
+  const spec = movementDays(members, movements, hoursPerDay);
   const text = (days: number | null) => (days === null ? '—' : spec.format(days));
   return {
     columns: ['Schedule', 'Status date', 'Finish movement', 'Since baseline'],

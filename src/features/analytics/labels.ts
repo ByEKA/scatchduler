@@ -57,12 +57,19 @@ export function codeText(code: string | null): string {
   return trimmed === '' ? MISSING : trimmed;
 }
 
-/** The notices of R2–R4, worded as the spec words them. A missing date reads "—". */
+/** The notices of R2–R4, worded as the spec words them (D26 for a side without a status date). */
 export function noticeText(notice: AnalysisNotice): string {
   switch (notice.kind) {
     case 'calculated_in_memory':
       return `${notice.name} was saved before its dates were calculated. The analysis calculates them in memory; open it in Edit mode, calculate and save to keep them.`;
     case 'status_date_moved':
+      // D26: a side without a status date has its own copy, never "the status date —".
+      if (notice.from === null) {
+        return `${notice.name}'s dates were calculated without a status date. Open it in Edit mode, calculate and save to analyse it at ${formatScheduleDate(notice.to)}.`;
+      }
+      if (notice.to === null) {
+        return `${notice.name}'s dates were calculated with the status date ${formatScheduleDate(notice.from)}; its schedule details have no status date.`;
+      }
       return `${notice.name}'s dates were calculated with the status date ${formatScheduleDate(notice.from)}. Open it in Edit mode, calculate and save to analyse it at ${formatScheduleDate(notice.to)}.`;
     case 'no_status_date':
       return `${notice.name} has no status date, so it has no point on the progress curve.`;

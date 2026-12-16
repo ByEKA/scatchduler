@@ -41,6 +41,29 @@ describe('analysis labels (R2–R4, R24)', () => {
     );
   });
 
+  it('words the status-date notice when one side has no status date (D26)', () => {
+    expect(
+      noticeText({
+        kind: 'status_date_moved',
+        name: 'Update 2',
+        from: null,
+        to: '2026-01-12T08:00',
+      }),
+    ).toBe(
+      "Update 2's dates were calculated without a status date. Open it in Edit mode, calculate and save to analyse it at 12.01.2026.",
+    );
+    expect(
+      noticeText({
+        kind: 'status_date_moved',
+        name: 'Update 2',
+        from: '2026-01-05T08:00',
+        to: null,
+      }),
+    ).toBe(
+      "Update 2's dates were calculated with the status date 05.01.2026; its schedule details have no status date.",
+    );
+  });
+
   it('says why a schedule is left out', () => {
     const schedule = { name: 'Update 4', code: 'UP-04' };
     expect(leftOutText({ schedule, reason: { kind: 'no_activities' } })).toBe(

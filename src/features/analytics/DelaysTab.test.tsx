@@ -19,7 +19,7 @@ it('lists the activities with a chosen change and links them to the schedule (R1
   const row = within(table)
     .getAllByRole('row')
     .find((r) => /Logic changed/.test(r.textContent ?? ''))!;
-  const link = within(row).getByRole('link', { name: /^Show .+ in schedule$/ });
+  const link = within(row).getByRole('link', { name: /^Show in schedule: .+$/ });
   expect(link.getAttribute('href')).toMatch(
     /\/schedule\?scheduleId=.+&activity=act%3A|\/schedule\?scheduleId=.+&activity=act:/,
   );
@@ -29,7 +29,7 @@ it("links a row to To's schedule with its activity (R28)", async () => {
   const data = await seedDashboardData();
   renderWithProviders(<DelaysTab data={data} />);
   const activity = data.period.analysis!.activities.find((candidate) => candidate.criticalNow)!;
-  const link = screen.getByRole('link', { name: `Show ${activity.code} in schedule` });
+  const link = screen.getByRole('link', { name: `Show in schedule: ${activity.code}` });
   const search = new URLSearchParams({ scheduleId: data.to.schedule.id, activity: activity.id });
   expect(data.to.schedule.id).not.toBe(data.from.schedule.id);
   expect(link).toHaveAttribute(

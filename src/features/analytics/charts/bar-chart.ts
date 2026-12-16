@@ -19,8 +19,8 @@ export interface WaterfallSpec {
   labels: string[];
   /** Days since the reference per member; [0] is 0. */
   cumulative: ReadonlyArray<number | null>;
-  /** The To member's index; its bar is outlined. */
-  highlight: number | null;
+  /** The chosen period's bars, `first` through `last` inclusive, are outlined (D27). */
+  highlight: { first: number; last: number } | null;
   format(days: number): string;
 }
 
@@ -85,7 +85,7 @@ const boxEntry = (entry: Omit<LegendEntry, 'dash' | 'marker' | 'swatch'>): Legen
  * The finish movement by update (R31 b). Bar i (i ≥ 1) runs from `cumulative[i − 1]` to
  * `cumulative[i]`: a negative step (later) in `later`, a positive one (earlier) in `earlier`, a
  * zero step as a 1-pt rule, each labelled with `format(step)`. No bar is drawn where either end is
- * null. The highlighted bar is outlined. One point per bar, at the bar's end.
+ * null. The bars of the highlighted period are outlined. One point per bar, at the bar's end.
  */
 export function drawWaterfallChart(
   draw: Draw2D,
@@ -140,7 +140,7 @@ export function drawWaterfallChart(
     } else {
       draw.fillRect(left, top, barWidth, height, step < 0 ? theme.later : theme.earlier);
     }
-    if (spec.highlight === i) {
+    if (spec.highlight !== null && i >= spec.highlight.first && i <= spec.highlight.last) {
       const outline = Math.max(height, 2);
       draw.strokeRect(
         left - HIGHLIGHT_INSET,

@@ -151,8 +151,9 @@ function CriticalPathChange({ data }: { data: DashboardData }): ReactElement {
 }
 
 /**
- * "Float erosion" (R17): the activities whose total float fell the most, most negative first.
- * While the period analysis loads, a skeleton stands in; when it failed, "—".
+ * "Float erosion" (R17): the activities whose total float fell the most, most negative first, each
+ * with "Show in schedule" on To (D30). While the period analysis loads, a skeleton stands in; when
+ * it failed, "—".
  */
 function FloatErosion({ data }: { data: DashboardData }): ReactElement {
   const headingId = useId();
@@ -172,9 +173,18 @@ function FloatErosion({ data }: { data: DashboardData }): ReactElement {
       <AnalysisTable
         caption="Float erosion"
         columns={FLOAT_EROSION_COLUMNS}
+        actions
         rows={analysis.floatErosion.map((erosion, index) => ({
           key: erosion.key,
           cells: cells[index] ?? [],
+          action: (
+            <ShowInScheduleLink
+              data={data}
+              scheduleId={data.to.schedule.id}
+              activityId={erosion.id}
+              code={erosion.code}
+            />
+          ),
         }))}
       />
     );

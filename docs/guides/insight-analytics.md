@@ -37,13 +37,13 @@ The Dashboard analyses a **series** of schedules. The help text under the header
 **Notices.** Above the tabs, the page notes what you should know about the series:
 
 - "{name} was saved before its dates were calculated. The analysis calculates them in memory; open it in Edit mode, calculate and save to keep them."
-- "{name}'s dates were calculated with the status date {from}. Open it in Edit mode, calculate and save to analyse it at {to}."
+- "{name}'s dates were calculated with the status date {from}. Open it in Edit mode, calculate and save to analyse it at {to}." When the schedule's dates were calculated without a status date, it reads "{name}'s dates were calculated without a status date. Open it in Edit mode, calculate and save to analyse it at {to}."; when its **Schedule details** have no status date, "{name}'s dates were calculated with the status date {from}; its schedule details have no status date."
 - "{name} has no status date, so it has no point on the progress curve." Such a schedule still counts in the finish trend and the periods.
 - "Update numbers and status dates disagree: {name} has an earlier status date than {previous name}." The order still follows the update numbers.
 
 A schedule shown **As imported** is read as stored: its dates are the source file's.
 
-**What every figure reads.** The Dashboard reads the dates and floats each schedule shows in the grid, as **Compare with** and the PDF progress report do. Activities are matched across schedules by code, ignoring case and surrounding spaces; when a code repeats, the first activity counts.
+**What every figure reads.** The Dashboard reads the dates and floats each schedule shows in the grid, as **Compare with** and the PDF progress report do. A schedule's forecast finish is the latest finish its activities show, WBS summaries left out. Activities are matched across schedules by code, ignoring case and surrounding spaces; when a code repeats, the first activity counts.
 
 **Days and signs.**
 
@@ -92,7 +92,7 @@ The sentences are fixed templates filled with the figures. Nothing is generated,
 
 ## 4. Delays
 
-**Finish movement by update.** A waterfall over the series. Each bar is one period's finish movement, stacked from the reference's finish, so the last bar ends at the movement since the baseline. **Later** and **Earlier** bars have their own colours and run in opposite directions, and each bar is labelled with its step in days, such as "-5 d". The bar that ends at To is outlined.
+**Finish movement by update.** A waterfall over the series. Each bar is one period's finish movement, stacked from the reference's finish, so the last bar ends at the movement since the baseline. **Later** and **Earlier** bars have their own colours and run in opposite directions, and each bar is labelled with its step in days, such as "-5 d". The bars of the chosen period, from the one after From through To, are outlined.
 
 **Progress and plan changes.** The chosen period's movement, split in two: "Progress {p} · Plan changes {r}", with the **Progress split** bar.
 
@@ -137,7 +137,7 @@ The sentences are fixed templates filled with the figures. Nothing is generated,
 
 The lists' columns are **Code**, **Name**, **Float before**, **Float now**, **Finish now** and **Reason** (not for Still critical).
 
-**Float erosion.** Up to 20 activities, in both schedules and not completed in To, whose total float fell the most, most first. Columns: **Code**, **Name**, **Float before**, **Float now**, **Change** and **Critical**.
+**Float erosion.** Up to 20 activities, in both schedules and not completed in To, whose total float fell the most, most first. Columns: **Code**, **Name**, **Float before**, **Float now**, **Change** and **Critical**, and each row has **Show in schedule** on To.
 
 **What counts as critical** is the grid's rule. In Calculated mode it is the calculated total float. Otherwise it is the imported total float against the schedule's own thresholds. Completed activities are never critical. A P6 schedule shown as imported is therefore critical by total float even when P6 used the longest path, because the longest-path flag isn't imported.
 

@@ -21,7 +21,7 @@ describe('bar charts (R31 b–d)', () => {
         yTitle: 'Days since baseline',
         labels: ['BL-01', 'UP-01', 'UP-02'],
         cumulative: [0, -3, -1],
-        highlight: 2,
+        highlight: { first: 2, last: 2 },
         format: (d) => `${d > 0 ? '+' : ''}${d} d`,
       },
       LIGHT_CHART_THEME,
@@ -90,7 +90,7 @@ describe('bar charts (R31 b–d)', () => {
         yTitle: 'Days since baseline',
         labels: ['BL-01', 'UP-01', 'UP-02'],
         cumulative: [0, -3, -1],
-        highlight: 2,
+        highlight: { first: 2, last: 2 },
         format: (d) => `${d > 0 ? '+' : ''}${d} d`,
       },
       LIGHT_CHART_THEME,
@@ -122,7 +122,7 @@ describe('bar charts (R31 b–d)', () => {
         yTitle: 'Days since baseline',
         labels: ['BL-01', 'UP-01', 'UP-02'],
         cumulative: [0, null, -2],
-        highlight: 2,
+        highlight: { first: 2, last: 2 },
         format: (d) => `${d > 0 ? '+' : ''}${d} d`,
       },
       LIGHT_CHART_THEME,
@@ -186,7 +186,7 @@ describe('bar chart details (R30, R31)', () => {
         yTitle: 'Days since baseline',
         labels: ['BL-01', 'UP-01', 'UP-02'],
         cumulative: [0, -3, -1],
-        highlight: 2,
+        highlight: { first: 2, last: 2 },
         format: (d) => `${d} d`,
       },
       LIGHT_CHART_THEME,
@@ -195,6 +195,33 @@ describe('bar chart details (R30, R31)', () => {
     expect(outlines).toHaveLength(1);
     const [x, , width] = outlines[0]!.args as number[];
     expect(x! + width! / 2).toBeCloseTo(layout.points[1]!.x);
+  });
+
+  it('outlines every bar of the chosen period and no other (D27)', () => {
+    const draw = createRecordingDraw2D(640, 320);
+    const layout = drawWaterfallChart(
+      draw,
+      box,
+      {
+        title: 'Finish movement by update',
+        xTitle: 'Update',
+        yTitle: 'Days since baseline',
+        labels: ['BL-01', 'UP-01', 'UP-02', 'UP-03'],
+        cumulative: [0, -3, -1, -4],
+        highlight: { first: 2, last: 3 },
+        format: (d) => `${d} d`,
+      },
+      LIGHT_CHART_THEME,
+    );
+    const centres = draw.calls
+      .filter((c) => c.op === 'strokeRect' && c.args[5] === 1.5)
+      .map((c) => {
+        const [x, , width] = c.args as number[];
+        return x! + width! / 2;
+      });
+    expect(centres).toHaveLength(2);
+    expect(centres[0]).toBeCloseTo(layout.points[1]!.x);
+    expect(centres[1]).toBeCloseTo(layout.points[2]!.x);
   });
 
   it('outlines split parts after the first, so they never differ by colour alone (R30)', () => {

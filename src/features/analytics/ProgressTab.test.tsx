@@ -108,7 +108,7 @@ it("links what is due to To's schedule, and says when the list is capped (R22, R
   const due = curves.dueNotFinished[0]!;
   const search = new URLSearchParams({ scheduleId: data.to.schedule.id, activity: due.id });
   expect(data.to.schedule.id).not.toBe(data.members[0]!.schedule.id);
-  expect(screen.getByRole('link', { name: `Show ${due.code} in schedule` })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: `Show in schedule: ${due.code}` })).toHaveAttribute(
     'href',
     `/w/${data.workspaceId}/p/${data.project.id}/schedule?${search.toString()}`,
   );

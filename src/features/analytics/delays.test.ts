@@ -105,14 +105,24 @@ describe('waterfallSpec (R31 b)', () => {
     const spec = waterfallSpec(
       [member('BL'), member('UP-01'), member('UP-02')],
       [0, -2400, null],
+      0,
       1,
       8,
     );
     expect(spec.labels).toEqual(['BL', 'UP-01', 'UP-02']);
     expect(spec.cumulative).toEqual([0, -5, null]);
-    expect(spec.highlight).toBe(1);
+    expect(spec.highlight).toEqual({ first: 1, last: 1 });
     expect(spec.format(-5)).toBe('-5 d');
-    expect(waterfallSpec([member('BL')], [-1200], 0, 10).cumulative).toEqual([-2]);
+    expect(waterfallSpec([member('BL')], [-1200], 0, 0, 10).cumulative).toEqual([-2]);
+  });
+
+  it('outlines every bar of the chosen period, from the member after From through To (D27)', () => {
+    const members = ['BL', 'UP-01', 'UP-02', 'UP-03'].map(member);
+    const movements = [0, -2400, -1440, -2880];
+    expect(waterfallSpec(members, movements, 0, 3, 8).highlight).toEqual({ first: 1, last: 3 });
+    expect(waterfallSpec(members, movements, 1, 2, 8).highlight).toEqual({ first: 2, last: 2 });
+    expect(waterfallSpec(members, movements, 2, 2, 8).highlight).toBeNull();
+    expect(waterfallSpec(members, movements, -1, 2, 8).highlight).toBeNull();
   });
 
   it("tabulates each period's step and the movement since the reference (R30)", () => {
@@ -128,7 +138,6 @@ describe('waterfallSpec (R31 b)', () => {
         dated('UP-02', '2026-11-18T08:00'),
       ],
       [0, -2400, -1440],
-      2,
       8,
     );
     expect(table.columns).toEqual(['Schedule', 'Status date', 'Finish movement', 'Since baseline']);

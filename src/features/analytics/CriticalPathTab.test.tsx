@@ -73,22 +73,38 @@ it("links a removed activity to From's schedule and the others to To's (R16, R28
     `/w/${data.workspaceId}/p/${data.project.id}/schedule?${new URLSearchParams({ scheduleId, activity }).toString()}`;
   expect(data.to.schedule.id).not.toBe(data.from.schedule.id);
   const joined = analysis.critical.joined[0]!;
-  expect(screen.getByRole('link', { name: `Show ${joined.code} in schedule` })).toHaveAttribute(
-    'href',
-    href(data.to.schedule.id, joined.id),
-  );
+  const list = (name: string) => within(screen.getByRole('table', { name }));
+  expect(
+    list('Joined').getByRole('link', { name: `Show in schedule: ${joined.code}` }),
+  ).toHaveAttribute('href', href(data.to.schedule.id, joined.id));
   await user.click(screen.getByRole('radio', { name: `Left (${left.length})` }));
   for (const change of analysis.critical.left) {
     expect(change.side).toBe('to');
-    expect(screen.getByRole('link', { name: `Show ${change.code} in schedule` })).toHaveAttribute(
-      'href',
-      href(data.to.schedule.id, change.id),
-    );
+    expect(
+      list('Left').getByRole('link', { name: `Show in schedule: ${change.code}` }),
+    ).toHaveAttribute('href', href(data.to.schedule.id, change.id));
   }
-  expect(screen.getByRole('link', { name: 'Show R in schedule' })).toHaveAttribute(
+  expect(list('Left').getByRole('link', { name: 'Show in schedule: R' })).toHaveAttribute(
     'href',
     href(data.from.schedule.id, 'act:R'),
   );
+});
+
+it("links each Float erosion row to To's schedule (R17, R28, D30)", async () => {
+  const data = await seedDashboardData();
+  const erosion = data.period.analysis!.floatErosion;
+  expect(erosion.length).toBeGreaterThan(0);
+  renderWithProviders(<CriticalPathTab data={data} />);
+  const table = screen.getByRole('table', { name: 'Float erosion' });
+  expect(within(table).getAllByRole('link')).toHaveLength(erosion.length);
+  for (const row of erosion) {
+    expect(
+      within(table).getByRole('link', { name: `Show in schedule: ${row.code}` }),
+    ).toHaveAttribute(
+      'href',
+      `/w/${data.workspaceId}/p/${data.project.id}/schedule?${new URLSearchParams({ scheduleId: data.to.schedule.id, activity: row.id }).toString()}`,
+    );
+  }
 });
 
 it('shows skeletons while the period analysis loads, and a dash when it failed', async () => {

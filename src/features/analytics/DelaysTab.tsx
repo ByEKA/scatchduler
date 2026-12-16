@@ -37,18 +37,20 @@ import { cn } from '@/lib/utils';
 const WATERFALL_HEIGHT = 280;
 const SPLIT_HEIGHT = 120;
 
-/** "Finish movement by update" (R31 b): the waterfall over the series, To's bar outlined. */
+/** "Finish movement by update" (R31 b): the waterfall over the series, the period outlined (D27). */
 function FinishMovement({ data }: { data: DashboardData }): ReactElement {
   const { members, movements } = data;
   const hoursPerDay = data.analysisCalendar.hoursPerDay;
-  const toIndex = members.findIndex((member) => member.schedule.id === data.to.schedule.id);
+  const indexOf = (id: string) => members.findIndex((member) => member.schedule.id === id);
+  const fromIndex = indexOf(data.from.schedule.id);
+  const toIndex = indexOf(data.to.schedule.id);
   const spec = useMemo(
-    () => waterfallSpec(members, movements, toIndex, hoursPerDay),
-    [members, movements, toIndex, hoursPerDay],
+    () => waterfallSpec(members, movements, fromIndex, toIndex, hoursPerDay),
+    [members, movements, fromIndex, toIndex, hoursPerDay],
   );
   const table = useMemo(
-    () => waterfallTable(members, movements, toIndex, hoursPerDay),
-    [members, movements, toIndex, hoursPerDay],
+    () => waterfallTable(members, movements, hoursPerDay),
+    [members, movements, hoursPerDay],
   );
   const render = useCallback<ChartCanvasProps['render']>(
     (draw, box, theme) => drawWaterfallChart(draw, box, spec, theme),
