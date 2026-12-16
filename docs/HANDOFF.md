@@ -269,6 +269,14 @@ Minor findings of the Release 2 task reviews that the plan left open (controller
 | Owner answers | The schedule page's own status-date notice | Release 1's View-mode notice still reads "Dates were calculated with the status date —. …" when the document has no status date, the wording D26 replaced on the Dashboard. Give it the same two variants. |
 | Task 15 | S5 adds an "Update N" each run | Like S6, each `npm run test:e2e:supabase` run adds a new update to Harbor Logistics Hub in the local database; `npm run db:reset` clears them. Let S5 and S6 clean up after themselves. |
 
+## Follow-ups from Release 3 (2026-12-10 plan)
+
+Findings of the Release 3 tasks that the plan leaves open (controller notes in `docs/superpowers/plans/2026-12-10-ai-connection-mcp-verification.md`).
+
+| From | Item | What to do |
+|---|---|---|
+| Task 2 (D36) | Signed-in users can't add schedule shares | Phase 2's `shares_insert` (`supabase/migrations/20261025221812_rls.sql`) checks `schedules`, and `schedules_select` reads `schedule_shares`, so every insert into `schedule_shares` by a signed-in role stops with 42P17 (infinite recursion). The Phase 2 spec lets the sharer add one when they are an editor or owner of the schedule's workspace. Nothing breaks today: the app has no sharing UI and shares are made only with the service role. Before building one, break the loop in a new migration (for example, a definer helper that answers "may I share this schedule" without the policies) and add a first-party share-insert test to `04_rls`. Task 2's row "AI claims share nothing" accepts 42501 or 42P17, so it passes either way. |
+
 ## Owner tasks
 
 - **Now (Release 2, 2026-12-15):**

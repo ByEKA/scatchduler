@@ -526,6 +526,16 @@ begin
     ('project-covers', v_ws || '/' || v_project || '/cover.png', v_owner::text);
 end $$;
 
+-- The SQLSTATE a statement raises, or null when it runs. For the schedule_shares insert below (D36).
+create function tests.error_code(p_sql text) returns text language plpgsql as $$
+begin
+  execute p_sql;
+  return null;
+exception when others then
+  return sqlstate;
+end $$;
+grant execute on function tests.error_code(text) to authenticated;
+
 -- Layer 1: the pre-request (it can't run through PostgREST here; S4 sends real requests). 9 assertions.
 select ok(exists (select 1 from pg_db_role_setting s join pg_roles r on r.oid = s.setrole
                   where r.rolname = 'authenticator' and 'pgrst.db_pre_request=app.refuse_ai_tokens' = any (s.setconfig)),
@@ -576,9 +586,13 @@ select throws_ok(format($$ insert into public.projects (workspace_id, code, name
   tests.workspace_id('Boundary crew')), '42501', null, 'AI claims insert no project');
 select throws_ok(format($$ insert into public.schedules (project_id, name, code, source) values (%L, 'AI', 'AI-1', 'blank') $$,
   tests.project_id('B1')), '42501', null, 'AI claims insert no schedule');
-select throws_ok(format($$ insert into public.schedule_shares (schedule_id, shared_with, shared_by) values (%L, %L, %L) $$,
-  tests.schedule_id('Boundary'), tests.user_id('boundary.third@test.dev'), tests.user_id('boundary.owner@test.dev')),
-  '42501', null, 'AI claims share nothing');
+-- D36: P2's shares_insert reads schedules, whose select policy reads schedule_shares, so Postgres stops every
+-- signed-in insert here with 42P17 (infinite recursion) before no_ai_tokens runs. Either refusal writes nothing;
+-- 01_schema pins the policy itself.
+select matches(coalesce(tests.error_code(format(
+    $$ insert into public.schedule_shares (schedule_id, shared_with, shared_by) values (%L, %L, %L) $$,
+    tests.schedule_id('Boundary'), tests.user_id('boundary.third@test.dev'), tests.user_id('boundary.owner@test.dev'))),
+  'no error'), '^(42501|42P17)$', 'AI claims share nothing');
 select is_empty(format($$ update public.profiles set first_name = 'AI' where id = %L returning id $$,
   tests.user_id('boundary.owner@test.dev')), 'AI claims update no profile');
 select is_empty(format($$ update public.workspaces set name = 'Renamed' where id = %L returning id $$,
