@@ -260,7 +260,7 @@ The page shows the connector URL with a Copy button and links to the guide (R29)
 | V2 | **The switch.** Turn the workspace's switch off. The next question gets the "not available to this connection" answer |
 | V3 | **Revoking.** Revoke the app in AI connections. The very next question fails |
 | V4 | **Privacy.** The owner's lawyer approves the AI section of the privacy notice (D34) |
-| V5 | **Production boundary.** With an AI token, REST (a table and an RPC), `/graphql/v1`, a storage download and `PUT /auth/v1/user` are refused. This must pass before the connector URL is shared (D24) |
+| V5 | **Production boundary.** With an AI token, REST (a table and an RPC), `/graphql/v1`, a storage download and `PUT /auth/v1/user` are refused. This must pass before the connector URL is shared (D24). It also notes whether the hosted Auth's authorization response carries RFC 9207 `iss`; its absence doesn't block (D35) |
 
 ## 7. Delivery outline (detailed in the plan)
 
@@ -338,3 +338,4 @@ About 14 test-first tasks, one commit each:
 | D32 | Our call (feasibility check): dependencies are pinned exactly, with a lock file, to versions at least two weeks old | A minor SDK release changed behaviour, and the latest was two days old when checked |
 | D33 | Our call (feasibility check): the GraphQL endpoint is closed by removing `graphql_public` from the exposed schemas (R6) | The app doesn't use it, and it shrinks the surface |
 | D34 | **Owner, 2026-12-10:** the app is the owner's personal project, not İTÜ's or the lab's, so the owner is the data controller. The privacy notice, AI section included, is reviewed by a lawyer of the owner's choosing | Replaces the earlier assumption that İTÜ's data-protection contact approves it |
+| D35 | **Owner, 2026-12-16:** Supabase Auth's authorization response carries no RFC 9207 `iss`, and its metadata doesn't advertise `authorization_response_iss_parameter_supported` (Task 1 spike, Auth v2.199.0). This is accepted: protection against mix-up attacks rests on the exact registered redirect URI (Auth also refuses a code exchanged with another redirect), PKCE and the consent page's redirect host (R3, D20). V5 notes whether the hosted Auth sends it, and this row is checked again when Supabase adds it | Clients validate `iss` only when it is present, so connecting doesn't depend on it; the upstream issue (supabase/auth #2944) is open. The other options were waiting for Supabase or our own authorization server (§3.1 B). My recommendation; the owner answered "kabul et, iss olmadan devam et" |
