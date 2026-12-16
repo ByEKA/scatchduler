@@ -7,7 +7,7 @@ import {
   Info,
   Plus,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -38,7 +38,12 @@ import { CompareWithSelect } from '@/features/schedule/CompareWithSelect';
 import { CycleErrorBanner } from '@/features/schedule/CycleErrorBanner';
 import { DirtyLeaveDialog } from '@/features/schedule/DirtyLeaveDialog';
 import { FilterMenu } from '@/features/schedule/FilterMenu';
-import { effectiveFilters, shownActivityIds, shownScheduleRows } from '@/features/schedule/filters';
+import {
+  effectiveFilters,
+  shownActivityIds,
+  shownScheduleRows,
+  type FilterId,
+} from '@/features/schedule/filters';
 import { formatScheduleDate } from '@/features/schedule/format-schedule';
 import type { GanttZoom } from '@/features/schedule/gantt/timescale';
 import {
@@ -147,6 +152,9 @@ function duplicateCodesNotice(count: number): string {
     ? '1 activity code appears more than once; the first of each is compared.'
     : `${count.toLocaleString('en-US')} activity codes appear more than once; the first of each is compared.`;
 }
+
+/** No filter checked: what the grid applies while D28 has the stored filters off. */
+const NO_FILTERS: ReadonlySet<FilterId> = new Set();
 
 function ScheduleEditorWorkspace({
   schedule,
@@ -290,11 +298,58 @@ function ScheduleEditorWorkspace({
     () => effectiveFilters(storedFilters, comparison !== null),
     [comparison, storedFilters],
   );
+
+  // Release 2 R28: a Dashboard link names an activity (`?activity={id}`). The editor mounts once
+  // the document is ready; the activity is then selected, once per schedule and activity, while
+  // rendering (the editor's selection is this component's state), and an id the document doesn't
+  // have is ignored. An effect further down scrolls the row into view.
+  const [searchParams] = useSearchParams();
+  const linkedActivityId = searchParams.get('activity');
+  const [linkedActivity, setLinkedActivity] = useState<{
+    scheduleId: string;
+    activityId: string;
+  } | null>(null);
+  if (
+    linkedActivityId !== null &&
+    (linkedActivity?.scheduleId !== schedule.id || linkedActivity.activityId !== linkedActivityId)
+  ) {
+    setLinkedActivity({ scheduleId: schedule.id, activityId: linkedActivityId });
+    if (editor.document.activities.some((activity) => activity.id === linkedActivityId)) {
+      editor.jumpToActivity(linkedActivityId);
+    }
+  }
+
+  // Release 2 D28: while the link is open, stored filters that would hide the linked activity are
+  // off, and a notice says so. The stored choice is kept; the filters apply again when the user
+  // turns them back on or changes them (`filtersBackOnFor` holds the link they were turned on for).
+  const [filtersBackOnFor, setFiltersBackOnFor] = useState<object | null>(null);
+  const storedFilterIds = useMemo(
+    () => shownActivityIds(shownDocument, storedFilters, null, comparison),
+    [comparison, shownDocument, storedFilters],
+  );
+  const linkOpen =
+    linkedActivity !== null &&
+    linkedActivity.scheduleId === schedule.id &&
+    linkedActivity.activityId === linkedActivityId;
+  const linkedCode = linkOpen
+    ? editor.document.activities.find((activity) => activity.id === linkedActivity.activityId)?.code
+    : undefined;
+  const filtersOffFor =
+    linkOpen &&
+    linkedCode !== undefined &&
+    filtersBackOnFor !== linkedActivity &&
+    storedFilterIds !== null &&
+    !storedFilterIds.has(linkedActivity.activityId)
+      ? linkedCode
+      : null;
+  const appliedFilters = filtersOffFor === null ? storedFilters : NO_FILTERS;
+  const filtersNoticeId = useId();
+
   // R23: the Filter menu's activities (over the dates shown on screen) AND the search in filter
   // mode; buildVisibleRows keeps the WBS ancestors of what is left.
   const filterActivityIds = useMemo(
-    () => shownActivityIds(shownDocument, storedFilters, searchFilterIds, comparison),
-    [comparison, searchFilterIds, shownDocument, storedFilters],
+    () => shownActivityIds(shownDocument, appliedFilters, searchFilterIds, comparison),
+    [appliedFilters, comparison, searchFilterIds, shownDocument],
   );
 
   const visibleRows = useMemo(
@@ -322,8 +377,13 @@ function ScheduleEditorWorkspace({
   const { collapsedWbsIds } = editor;
   const buildShownRows = useCallback(
     (dates: ReportDates) =>
-      shownScheduleRows({ ...dates, collapsedWbsIds, storedFilters, searchIds: searchFilterIds }),
-    [collapsedWbsIds, searchFilterIds, storedFilters],
+      shownScheduleRows({
+        ...dates,
+        collapsedWbsIds,
+        storedFilters: appliedFilters,
+        searchIds: searchFilterIds,
+      }),
+    [appliedFilters, collapsedWbsIds, searchFilterIds],
   );
 
   // R25: a Shift+click range runs over the rows shown now, in their order.
@@ -373,25 +433,6 @@ function ScheduleEditorWorkspace({
     [editor, handleGanttScrollTop, visibleRows],
   );
 
-  // Release 2 R28: a Dashboard link names an activity (`?activity={id}`). The editor mounts once
-  // the document is ready; the activity is then selected, once per schedule and activity, while
-  // rendering (the editor's selection is this component's state), and an id the document doesn't
-  // have is ignored. The effect below scrolls the row into view.
-  const [searchParams] = useSearchParams();
-  const linkedActivityId = searchParams.get('activity');
-  const [linkedActivity, setLinkedActivity] = useState<{
-    scheduleId: string;
-    activityId: string;
-  } | null>(null);
-  if (
-    linkedActivityId !== null &&
-    (linkedActivity?.scheduleId !== schedule.id || linkedActivity.activityId !== linkedActivityId)
-  ) {
-    setLinkedActivity({ scheduleId: schedule.id, activityId: linkedActivityId });
-    if (editor.document.activities.some((activity) => activity.id === linkedActivityId)) {
-      editor.jumpToActivity(linkedActivityId);
-    }
-  }
   // Scrolls the grid to the linked row once per link; the grid's scroll event moves the Gantt.
   const scrolledLinkRef = useRef<object | null>(null);
   useEffect(() => {
@@ -710,13 +751,14 @@ function ScheduleEditorWorkspace({
         filterSlot={
           <FilterMenu
             value={filters}
-            onChange={(next) =>
+            onChange={(next) => {
+              setFiltersBackOnFor(linkedActivity);
               setFilters(
                 comparison === null && storedFilters.has('behindBaseline')
                   ? new Set([...next, 'behindBaseline'])
                   : next,
-              )
-            }
+              );
+            }}
             hasComparison={comparison !== null}
           />
         }
@@ -733,6 +775,25 @@ function ScheduleEditorWorkspace({
           />
         }
       />
+
+      {filtersOffFor !== null && (
+        <div
+          role="status"
+          aria-labelledby={filtersNoticeId}
+          className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-foreground"
+        >
+          <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span id={filtersNoticeId}>{`Filters are off to show ${filtersOffFor}.`}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => setFiltersBackOnFor(linkedActivity)}
+          >
+            Turn filters back on
+          </Button>
+        </div>
+      )}
 
       {editor.cycleError !== null && (
         <CycleErrorBanner

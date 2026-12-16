@@ -123,7 +123,7 @@ The sentences are fixed templates filled with the figures. Nothing is generated,
 | **Constraint changed** | The type or date of its primary or secondary constraint differs |
 | **Calendar changed** | Its calendar's name differs |
 
-**Show in schedule** on a row opens that schedule in the editor, in View mode, with the activity selected and scrolled into view. The schedule's own filters still apply: if the row doesn't show, choose **Clear** next to the toolbar's filter button (it reads "1 filter" or "{n} filters" while filters are on). The lists on the Critical path and Progress tabs have the same link.
+**Show in schedule** on a row opens that schedule in the editor, in View mode, with the activity selected and scrolled into view. If the schedule's own filters would hide the activity, they are off while the link is open, and a notice above the grid reads "Filters are off to show {code}.". Choose **Turn filters back on**, or change the filters, to apply them again; your filter choice is kept. The lists on the Critical path and Progress tabs, Float erosion included, have the same link.
 
 ## 5. Critical path
 

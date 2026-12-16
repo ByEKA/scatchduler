@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProgressAsPlannedResult, ScheduleDocument } from '@/data/schedule-types';
 import { solve } from '@/engine';
@@ -563,6 +564,74 @@ describe('SchedulePage', () => {
     );
     const row = await screen.findByRole('row', { name: /A1020/ });
     await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+  });
+
+  /**
+   * Harbor's UP-02 in the Progress view, with a stored status filter that hides A1020 (act:00002)
+   * or, with `hides: false`, one that keeps it.
+   */
+  async function linkWithFilter(hides: boolean) {
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const up02 = dataLayer.store
+      .read()
+      .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
+    const stored = await dataLayer.repository.getScheduleDocument(up02.id);
+    const status = stored.document!.activities.find((a) => a.id === 'act:00002')!.status;
+    const own = { not_started: 'notStarted', in_progress: 'inProgress', completed: 'completed' };
+    const filter = hides ? (status === 'completed' ? 'notStarted' : 'completed') : own[status];
+    const key = `ui.scheduleFilters.${up02.id}`;
+    localStorage.setItem(key, JSON.stringify([filter]));
+    localStorage.setItem(`ui.gridView.${up02.id}`, 'progress');
+    renderApp(
+      `/w/${harbor.workspaceId}/p/${harbor.id}/schedule?scheduleId=${up02.id}&activity=act:00002`,
+      { dataLayer },
+    );
+    const grid = await screen.findByRole('treegrid', { name: 'Schedule activities' });
+    return { grid, key, filter };
+  }
+
+  it('turns off stored filters that hide the linked activity, and says so (D28)', async () => {
+    const user = userEvent.setup();
+    const { grid, key, filter } = await linkWithFilter(true);
+    const notice = await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
+    const row = within(grid).getByRole('row', { name: /A1020/ });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+    // The stored choice is kept, and the Filter menu still shows it.
+    expect(screen.getByRole('button', { name: '1 filter' })).toBeInTheDocument();
+    expect(localStorage.getItem(key)).toBe(JSON.stringify([filter]));
+    const statusBar = screen.getByRole('region', { name: 'Schedule status' });
+    expect(statusBar).not.toHaveTextContent(/\d of \d+ activities/);
+
+    await user.click(within(notice).getByRole('button', { name: 'Turn filters back on' }));
+    await waitFor(() =>
+      expect(within(grid).queryByRole('row', { name: /A1020/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
+    expect(statusBar).toHaveTextContent(/\d of \d+ activities/);
+    expect(localStorage.getItem(key)).toBe(JSON.stringify([filter]));
+  });
+
+  it('applies the filters again once the user changes them (D28)', async () => {
+    const user = userEvent.setup();
+    const { grid, key } = await linkWithFilter(true);
+    await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument(),
+    );
+    expect(localStorage.getItem(key)).toBe('[]');
+    expect(within(grid).getByRole('row', { name: /A1020/ })).toBeInTheDocument();
+  });
+
+  it('keeps stored filters that show the linked activity (D28)', async () => {
+    const { grid } = await linkWithFilter(false);
+    const row = await within(grid).findByRole('row', { name: /A1020/ });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Schedule status' })).toHaveTextContent(
+      /\d of \d+ activities/,
+    );
   });
 
   it('scrolls the activity a dashboard link names into view (R28)', async () => {
