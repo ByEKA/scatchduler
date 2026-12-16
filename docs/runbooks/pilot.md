@@ -26,6 +26,7 @@ Replace `<ref>` with the Supabase project ref (the part before `.supabase.co`) a
   ```
 
   - `link` asks for the database password; type it yourself.
+  - Since Release 3 Task 3, `invitations` accepts only tokens signed with the project's asymmetric key (ES256 or RS256). Before deploying it, check on the dashboard's JWT signing keys page that the project signs with one; with the legacy HS256 secret, every invite and revoke answers "Please sign in again." Release 3 Task 13 adds the migration steps.
   - After `db push`, Storage lists the private buckets `project-covers`, `schedule-imports` and `schedule-data`.
 
 - [ ] **3. Cloudflare Workers (static assets).** `wrangler.jsonc` serves the build in `dist` from the Worker `scatchduler`, with no Worker script: unknown paths get `index.html`, and `public/_headers` applies. The app doesn't use Cloudflare Pages because `*.pages.dev` is blocked in Turkey (since 2025-11-25) and `*.workers.dev` isn't (checked 2026-12-12, when the owner moved the app to Workers).
