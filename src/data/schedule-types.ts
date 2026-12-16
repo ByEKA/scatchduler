@@ -152,7 +152,8 @@ export interface ActivityComparison {
  * the current activity id and lists matched activities only. `added` counts current activities
  * without a match, `removed` the other schedule's codes without a match, and `duplicateCodes` the
  * distinct codes that appear more than once on either side. `baselineFinish` and `forecastFinish`
- * are the latest shown finish of the other and the current schedule; `finishVariance` is measured
+ * are the latest shown finish of the other and the current schedule, WBS summaries left out
+ * (Release 2 D25); `finishVariance` is measured
  * on the current schedule's default calendar, signed as the activity variances.
  */
 export interface ScheduleComparison {

@@ -117,8 +117,9 @@ function listedBy(
  * shows. "Behind baseline" and "Negative float" count the activities the R23 filters of those names
  * list, and the largest slips come from the activities behind baseline. The activity counts leave
  * WBS summary activities out, as the project rollup behind duration % does. Project start and
- * forecast finish are the earliest shown start and the latest shown finish (R18), and duration % is
- * the solve's project rollup (`summary.projectRollup`).
+ * forecast finish are the earliest shown start and the latest shown finish (R18), the finish
+ * leaving WBS summaries out (Release 2 D25), and duration % is the solve's project rollup
+ * (`summary.projectRollup`).
  */
 function summarize({ document, summary, comparison }: ReportInput): ReportSummary {
   // The shown dates and floats follow `summary`, as in the grid (rows.ts) and its filters.
@@ -144,7 +145,9 @@ function summarize({ document, summary, comparison }: ReportInput): ReportSummar
       projectStart = shown.start;
       projectStartMinute = startMinute;
     }
-    const finishMinute = wallClockToCivilMinutes(shown.finish);
+    // Release 2 D25: a WBS summary's finish never sets the forecast finish, as in Compare.
+    const finishMinute =
+      activity.type === 'wbs_summary' ? null : wallClockToCivilMinutes(shown.finish);
     if (finishMinute !== null && finishMinute > forecastFinishMinute) {
       forecastFinish = shown.finish;
       forecastFinishMinute = finishMinute;

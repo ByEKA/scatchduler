@@ -1,10 +1,17 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { ProgressAsPlannedResult, ScheduleDocument } from '@/data/schedule-types';
+import type {
+  ActivityStatus,
+  ProgressAsPlannedResult,
+  ScheduleDocument,
+} from '@/data/schedule-types';
 import { solve } from '@/engine';
+import { compareSchedules } from '@/engine/compare';
 import * as engineClient from '@/engine/client';
 import type { EngineClient } from '@/engine/client';
+import * as exportPdfModule from '@/features/report/export-pdf';
+import { FILTER_LABELS, type FilterId } from '@/features/schedule/filters';
 import { SCHEDULE_ROW_HEIGHT } from '@/features/schedule/rows';
 import { saveFile } from '@/lib/download';
 import { createTestDataLayer, makeSampleScheduleDocument, type TestDataLayer } from '@/test/fakes';
@@ -567,39 +574,51 @@ describe('SchedulePage', () => {
   });
 
   /**
-   * Harbor's UP-02 in the Progress view, with a stored status filter that hides A1020 (act:00002)
-   * or, with `hides: false`, one that keeps it.
+   * Harbor's UP-02 in the Progress view, opened through a dashboard link to `activityId` (A1020 by
+   * default), with the stored filters `choose` picks from the linked activity's status.
    */
-  async function linkWithFilter(hides: boolean) {
+  async function linkWithFilters(
+    choose: (status: ActivityStatus) => FilterId[],
+    activityId = 'act:00002',
+  ) {
     const dataLayer = createTestDataLayer();
     const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
     const up02 = dataLayer.store
       .read()
       .schedules.find((s) => s.projectId === harbor.id && s.code === 'UP-02')!;
     const stored = await dataLayer.repository.getScheduleDocument(up02.id);
-    const status = stored.document!.activities.find((a) => a.id === 'act:00002')!.status;
-    const own = { not_started: 'notStarted', in_progress: 'inProgress', completed: 'completed' };
-    const filter = hides ? (status === 'completed' ? 'notStarted' : 'completed') : own[status];
+    const status = stored.document!.activities.find((a) => a.id === activityId)!.status;
+    const filters = choose(status);
     const key = `ui.scheduleFilters.${up02.id}`;
-    localStorage.setItem(key, JSON.stringify([filter]));
+    localStorage.setItem(key, JSON.stringify(filters));
     localStorage.setItem(`ui.gridView.${up02.id}`, 'progress');
     renderApp(
-      `/w/${harbor.workspaceId}/p/${harbor.id}/schedule?scheduleId=${up02.id}&activity=act:00002`,
+      `/w/${harbor.workspaceId}/p/${harbor.id}/schedule?scheduleId=${up02.id}&activity=${activityId}`,
       { dataLayer },
     );
     const grid = await screen.findByRole('treegrid', { name: 'Schedule activities' });
-    return { grid, key, filter };
+    return { grid, key, filters, dataLayer, harbor, up02 };
   }
+
+  /** A status filter that hides an activity of `status`. */
+  const hiding = (status: ActivityStatus): FilterId[] => [
+    status === 'completed' ? 'notStarted' : 'completed',
+  ];
+  const OWN_STATUS: Record<ActivityStatus, FilterId> = {
+    not_started: 'notStarted',
+    in_progress: 'inProgress',
+    completed: 'completed',
+  };
 
   it('turns off stored filters that hide the linked activity, and says so (D28)', async () => {
     const user = userEvent.setup();
-    const { grid, key, filter } = await linkWithFilter(true);
+    const { grid, key, filters } = await linkWithFilters(hiding);
     const notice = await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
     const row = within(grid).getByRole('row', { name: /A1020/ });
     await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
     // The stored choice is kept, and the Filter menu still shows it.
     expect(screen.getByRole('button', { name: '1 filter' })).toBeInTheDocument();
-    expect(localStorage.getItem(key)).toBe(JSON.stringify([filter]));
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(filters));
     const statusBar = screen.getByRole('region', { name: 'Schedule status' });
     expect(statusBar).not.toHaveTextContent(/\d of \d+ activities/);
 
@@ -608,30 +627,86 @@ describe('SchedulePage', () => {
       expect(within(grid).queryByRole('row', { name: /A1020/ })).not.toBeInTheDocument(),
     );
     expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
+    // The button left with the notice; focus is on the grid it changed.
+    expect(grid).toHaveFocus();
     expect(statusBar).toHaveTextContent(/\d of \d+ activities/);
-    expect(localStorage.getItem(key)).toBe(JSON.stringify([filter]));
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(filters));
   });
 
-  it('applies the filters again once the user changes them (D28)', async () => {
+  it('applies the filters again once the user changes them, even to ones that hide it (D28)', async () => {
     const user = userEvent.setup();
-    const { grid, key } = await linkWithFilter(true);
+    const { grid, filters } = await linkWithFilters(hiding);
     await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    // Unchecking and checking the same filter again ends with the stored choice it started from.
+    await user.click(screen.getByRole('button', { name: '1 filter' }));
+    const item = screen.getByRole('menuitemcheckbox', { name: FILTER_LABELS[filters[0]!] });
+    await user.click(item);
+    await user.click(item);
+    await user.keyboard('{Escape}');
     await waitFor(() =>
-      expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument(),
+      expect(within(grid).queryByRole('row', { name: /A1020/ })).not.toBeInTheDocument(),
     );
-    expect(localStorage.getItem(key)).toBe('[]');
-    expect(within(grid).getByRole('row', { name: /A1020/ })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
   });
 
   it('keeps stored filters that show the linked activity (D28)', async () => {
-    const { grid } = await linkWithFilter(false);
+    const { grid } = await linkWithFilters((status) => [OWN_STATUS[status]]);
     const row = await within(grid).findByRole('row', { name: /A1020/ });
     await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
     expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Schedule status' })).toHaveTextContent(
       /\d of \d+ activities/,
     );
+  });
+
+  it('judges Behind baseline once the comparison is ready (D28)', async () => {
+    // UP-02 is compared with the primary baseline BL-01 by default. Both seed documents are
+    // calculated in memory, so the comparison here reads the same dates as the page's.
+    const dataLayer = createTestDataLayer();
+    const harbor = dataLayer.store.read().projects.find((p) => p.code === '003')!;
+    const schedules = dataLayer.store.read().schedules.filter((s) => s.projectId === harbor.id);
+    const calculatedOf = async (code: string) => {
+      const id = schedules.find((s) => s.code === code)!.id;
+      const document = (await dataLayer.repository.getScheduleDocument(id)).document!;
+      const solved = solve(document, { calculatedAt: '2026-01-01T00:00:00.000Z' });
+      if (!solved.ok) throw new Error(solved.error.message);
+      return { ...document, computed: solved.summary };
+    };
+    const current = await calculatedOf('UP-02');
+    const comparison = compareSchedules(current, await calculatedOf('BL-01'));
+    // An activity that isn't behind baseline.
+    const onTime = current.activities.find((a) => {
+      const variance = comparison.activities[a.id]?.finishVariance;
+      return a.type !== 'wbs_summary' && variance !== undefined && (variance ?? 0) >= 0;
+    });
+    expect(onTime).toBeDefined();
+
+    // Its own status AND Behind baseline: until the comparison is ready only the status filter
+    // applies and keeps it; once ready, Behind baseline hides it, so the filters go off.
+    const { grid } = await linkWithFilters(
+      (status) => [OWN_STATUS[status], 'behindBaseline'],
+      onTime!.id,
+    );
+    await screen.findByRole('status', { name: `Filters are off to show ${onTime!.code}.` });
+    const row = within(grid).getByRole('row', { name: new RegExp(onTime!.code) });
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
+  });
+
+  it('prints the rows the grid shows while the filters are off (D28)', async () => {
+    const user = userEvent.setup();
+    const exportPdf = vi
+      .spyOn(exportPdfModule, 'exportSchedulePdf')
+      .mockResolvedValue(new Blob(['%PDF-1.3'], { type: 'application/pdf' }));
+    await linkWithFilters(hiding);
+    await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
+    await user.click(screen.getByRole('button', { name: 'Export PDF' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Rows shown now' }));
+    await user.click(within(dialog).getByRole('button', { name: /^(Calculate and )?export$/i }));
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledOnce());
+    const rows = exportPdf.mock.calls[0]![0].model.rows;
+    // Row keys carry the activity id after `act:`.
+    expect(rows.some((row) => row.key === 'act:act:00002')).toBe(true);
   });
 
   it('scrolls the activity a dashboard link names into view (R28)', async () => {

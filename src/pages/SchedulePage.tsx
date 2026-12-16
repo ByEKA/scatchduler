@@ -320,30 +320,36 @@ function ScheduleEditorWorkspace({
   }
 
   // Release 2 D28: while the link is open, stored filters that would hide the linked activity are
-  // off, and a notice says so. The stored choice is kept; the filters apply again when the user
-  // turns them back on or changes them (`filtersBackOnFor` holds the link they were turned on for).
-  const [filtersBackOnFor, setFiltersBackOnFor] = useState<object | null>(null);
-  const storedFilterIds = useMemo(
-    () => shownActivityIds(shownDocument, storedFilters, null, comparison),
-    [comparison, shownDocument, storedFilters],
-  );
-  const linkOpen =
+  // off, and a notice says so. Whether they are off is judged once per link, while rendering, as
+  // soon as the filters can be judged: Behind baseline needs the comparison, so with it stored the
+  // judgement waits until the comparison has stopped loading. The stored choice is kept; turning
+  // the filters back on, or changing them, settles them as on for this link.
+  const [linkFilters, setLinkFilters] = useState<{ link: object; off: boolean } | null>(null);
+  const openLink =
     linkedActivity !== null &&
     linkedActivity.scheduleId === schedule.id &&
-    linkedActivity.activityId === linkedActivityId;
-  const linkedCode = linkOpen
-    ? editor.document.activities.find((activity) => activity.id === linkedActivity.activityId)?.code
-    : undefined;
-  const filtersOffFor =
-    linkOpen &&
-    linkedCode !== undefined &&
-    filtersBackOnFor !== linkedActivity &&
-    storedFilterIds !== null &&
-    !storedFilterIds.has(linkedActivity.activityId)
-      ? linkedCode
+    linkedActivity.activityId === linkedActivityId
+      ? linkedActivity
       : null;
-  const appliedFilters = filtersOffFor === null ? storedFilters : NO_FILTERS;
+  const linkedCode =
+    openLink === null
+      ? undefined
+      : editor.document.activities.find((activity) => activity.id === openLink.activityId)?.code;
+  if (
+    openLink !== null &&
+    linkedCode !== undefined &&
+    linkFilters?.link !== openLink &&
+    (comparisonStatus !== 'loading' || !storedFilters.has('behindBaseline'))
+  ) {
+    const kept = shownActivityIds(shownDocument, storedFilters, null, comparison);
+    setLinkFilters({ link: openLink, off: kept !== null && !kept.has(openLink.activityId) });
+  }
+  const filtersOff = openLink !== null && linkFilters?.link === openLink && linkFilters.off;
+  const appliedFilters = filtersOff ? NO_FILTERS : storedFilters;
   const filtersNoticeId = useId();
+  const turnFiltersBackOn = useCallback(() => {
+    if (openLink !== null) setLinkFilters({ link: openLink, off: false });
+  }, [openLink]);
 
   // R23: the Filter menu's activities (over the dates shown on screen) AND the search in filter
   // mode; buildVisibleRows keeps the WBS ancestors of what is left.
@@ -433,16 +439,19 @@ function ScheduleEditorWorkspace({
     [editor, handleGanttScrollTop, visibleRows],
   );
 
-  // Scrolls the grid to the linked row once per link; the grid's scroll event moves the Gantt.
-  const scrolledLinkRef = useRef<object | null>(null);
+  // Scrolls the grid to the linked row once per link, and once more if D28 then turns the filters
+  // off (the rows above it change); the grid's scroll event moves the Gantt.
+  const scrolledLinkRef = useRef<{ link: object; filtersOff: boolean } | null>(null);
   useEffect(() => {
-    if (linkedActivity === null || scrolledLinkRef.current === linkedActivity) return;
+    if (linkedActivity === null) return;
+    const done = scrolledLinkRef.current;
+    if (done !== null && done.link === linkedActivity && (done.filtersOff || !filtersOff)) return;
     const grid = gridScrollRef.current;
     if (grid === null) return;
-    scrolledLinkRef.current = linkedActivity;
+    scrolledLinkRef.current = { link: linkedActivity, filtersOff };
     const index = visibleRows.findIndex((row) => row.key === `act:${linkedActivity.activityId}`);
     if (index >= 0) grid.scrollTop = Math.max(0, (index - 2) * SCHEDULE_ROW_HEIGHT);
-  }, [linkedActivity, visibleRows]);
+  }, [filtersOff, linkedActivity, visibleRows]);
 
   const selectAndScrollToWbs = useCallback(
     (wbsId: string) => {
@@ -752,7 +761,7 @@ function ScheduleEditorWorkspace({
           <FilterMenu
             value={filters}
             onChange={(next) => {
-              setFiltersBackOnFor(linkedActivity);
+              turnFiltersBackOn();
               setFilters(
                 comparison === null && storedFilters.has('behindBaseline')
                   ? new Set([...next, 'behindBaseline'])
@@ -776,24 +785,34 @@ function ScheduleEditorWorkspace({
         }
       />
 
-      {filtersOffFor !== null && (
-        <div
-          role="status"
-          aria-labelledby={filtersNoticeId}
-          className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-foreground"
-        >
-          <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span id={filtersNoticeId}>{`Filters are off to show ${filtersOffFor}.`}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => setFiltersBackOnFor(linkedActivity)}
-          >
-            Turn filters back on
-          </Button>
-        </div>
-      )}
+      {/* D28: the live region stays in place, so the notice is announced when it appears; empty,
+          it takes back the gap the column puts after it. */}
+      <div
+        role="status"
+        aria-labelledby={filtersOff ? filtersNoticeId : undefined}
+        className="empty:-mb-2"
+      >
+        {filtersOff && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-foreground">
+            <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span id={filtersNoticeId}>
+              {`Filters are off to show ${linkedCode?.trim() || 'the linked activity'}.`}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                turnFiltersBackOn();
+                // The button goes with the notice; focus moves to the grid it changed.
+                gridScrollRef.current?.focus();
+              }}
+            >
+              Turn filters back on
+            </Button>
+          </div>
+        )}
+      </div>
 
       {editor.cycleError !== null && (
         <CycleErrorBanner

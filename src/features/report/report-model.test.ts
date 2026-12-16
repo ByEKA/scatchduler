@@ -7,6 +7,7 @@ import type {
   SourceDateRecord,
 } from '@/data/schedule-types';
 import { solve } from '@/engine';
+import { importedActivity } from '@/engine/analysis/testing';
 import { generateLargeDocument, makeActivity, makeDocument } from '@/engine/testing';
 import {
   buildReportModel,
@@ -185,6 +186,21 @@ describe('report model (R28–R31)', () => {
     expect(model.summary.behindBaseline).toBe(2);
     expect(model.summary.durationPercent).toBe(
       SLIPPING_INPUT.summary!.projectRollup!.percentComplete,
+    );
+  });
+  it("leaves a WBS summary's stale finish out of the forecast finish (Release 2 D25)", () => {
+    const plain = buildReportModel(inputFor(SLIPPING_DOCUMENT, null), OPTIONS).summary;
+    // A summary has no calculated result, so it would show its imported dates (Release 1 §5.1).
+    const stale: ScheduleDocument = {
+      ...SLIPPING_DOCUMENT,
+      activities: [
+        ...SLIPPING_DOCUMENT.activities,
+        importedActivity('S', '2026-01-05T08:00', '2026-12-31T17:00', 0, { type: 'wbs_summary' }),
+      ],
+    };
+    expect(plain.forecastFinish).not.toBeNull();
+    expect(buildReportModel(inputFor(stale, null), OPTIONS).summary.forecastFinish).toBe(
+      plain.forecastFinish,
     );
   });
   it('reports no baseline figures without a comparison', () => {
