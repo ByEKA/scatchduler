@@ -163,7 +163,7 @@ Setting both % values in R11 is our call (D10): "as planned" is an assumption ab
 | R15 | Activities are matched by code: trimmed and case-insensitive. When a code appears more than once on either side, its first occurrence in activity order is used, and the status bar says "{n} activity codes appear more than once; the first of each is compared." |
 | R16 | An activity's baseline start and finish are the compared schedule's shown dates for the matching activity (`activityDisplayDates` on the compared document). A compared document that has never been calculated (`computed` is `null` while in Calculated mode) is calculated in memory first; nothing is stored |
 | R17 | **Start variance** = working time from the current start to the baseline start; **finish variance** likewise for the finish. Both are on the current activity's calendar and signed as in P6: negative means later than baseline. They are shown like durations, in days. An activity with no match has "—" and counts as added. Compared activities missing from this schedule count as removed |
-| R18 | Project figures: baseline finish = the compared schedule's latest shown finish; forecast finish = this schedule's latest shown finish; project finish variance on the project's default calendar, signed as R17 |
+| R18 | Project figures: baseline finish = the compared schedule's latest shown finish; forecast finish = this schedule's latest shown finish; project finish variance on the project's default calendar, signed as R17. The latest shown finish leaves WBS summaries out (Release 2 D25, 2026-12-16) |
 
 ### 4.6 New update (R19–R22)
 
