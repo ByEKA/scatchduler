@@ -7,7 +7,7 @@ import {
   Info,
   Plus,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -346,7 +346,6 @@ function ScheduleEditorWorkspace({
   }
   const filtersOff = openLink !== null && linkFilters?.link === openLink && linkFilters.off;
   const appliedFilters = filtersOff ? NO_FILTERS : storedFilters;
-  const filtersNoticeId = useId();
   const turnFiltersBackOn = useCallback(() => {
     if (openLink !== null) setLinkFilters({ link: openLink, off: false });
   }, [openLink]);
@@ -786,18 +785,13 @@ function ScheduleEditorWorkspace({
       />
 
       {/* D28: the live region stays in place, so the notice is announced when it appears; empty,
-          it takes back the gap the column puts after it. */}
-      <div
-        role="status"
-        aria-labelledby={filtersOff ? filtersNoticeId : undefined}
-        className="empty:-mb-2"
-      >
+          it takes back the gap the column puts after it. It has no status role: the page's toasts
+          are its status messages. */}
+      <div aria-live="polite" className="empty:-mb-2">
         {filtersOff && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-foreground">
             <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span id={filtersNoticeId}>
-              {`Filters are off to show ${linkedCode?.trim() || 'the linked activity'}.`}
-            </span>
+            <span>{`Filters are off to show ${linkedCode?.trim() || 'the linked activity'}.`}</span>
             <Button
               type="button"
               variant="outline"

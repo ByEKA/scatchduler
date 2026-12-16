@@ -613,7 +613,7 @@ describe('SchedulePage', () => {
   it('turns off stored filters that hide the linked activity, and says so (D28)', async () => {
     const user = userEvent.setup();
     const { grid, key, filters } = await linkWithFilters(hiding);
-    const notice = await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
+    await screen.findByText('Filters are off to show A1020.');
     const row = within(grid).getByRole('row', { name: /A1020/ });
     await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
     // The stored choice is kept, and the Filter menu still shows it.
@@ -622,11 +622,11 @@ describe('SchedulePage', () => {
     const statusBar = screen.getByRole('region', { name: 'Schedule status' });
     expect(statusBar).not.toHaveTextContent(/\d of \d+ activities/);
 
-    await user.click(within(notice).getByRole('button', { name: 'Turn filters back on' }));
+    await user.click(screen.getByRole('button', { name: 'Turn filters back on' }));
     await waitFor(() =>
       expect(within(grid).queryByRole('row', { name: /A1020/ })).not.toBeInTheDocument(),
     );
-    expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Filters are off/)).not.toBeInTheDocument();
     // The button left with the notice; focus is on the grid it changed.
     expect(grid).toHaveFocus();
     expect(statusBar).toHaveTextContent(/\d of \d+ activities/);
@@ -636,7 +636,7 @@ describe('SchedulePage', () => {
   it('applies the filters again once the user changes them, even to ones that hide it (D28)', async () => {
     const user = userEvent.setup();
     const { grid, filters } = await linkWithFilters(hiding);
-    await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
+    await screen.findByText('Filters are off to show A1020.');
     // Unchecking and checking the same filter again ends with the stored choice it started from.
     await user.click(screen.getByRole('button', { name: '1 filter' }));
     const item = screen.getByRole('menuitemcheckbox', { name: FILTER_LABELS[filters[0]!] });
@@ -646,14 +646,14 @@ describe('SchedulePage', () => {
     await waitFor(() =>
       expect(within(grid).queryByRole('row', { name: /A1020/ })).not.toBeInTheDocument(),
     );
-    expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Filters are off/)).not.toBeInTheDocument();
   });
 
   it('keeps stored filters that show the linked activity (D28)', async () => {
     const { grid } = await linkWithFilters((status) => [OWN_STATUS[status]]);
     const row = await within(grid).findByRole('row', { name: /A1020/ });
     await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.queryByRole('status', { name: /^Filters are off/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Filters are off/)).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Schedule status' })).toHaveTextContent(
       /\d of \d+ activities/,
     );
@@ -687,7 +687,7 @@ describe('SchedulePage', () => {
       (status) => [OWN_STATUS[status], 'behindBaseline'],
       onTime!.id,
     );
-    await screen.findByRole('status', { name: `Filters are off to show ${onTime!.code}.` });
+    await screen.findByText(`Filters are off to show ${onTime!.code}.`);
     const row = within(grid).getByRole('row', { name: new RegExp(onTime!.code) });
     await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'));
   });
@@ -698,7 +698,7 @@ describe('SchedulePage', () => {
       .spyOn(exportPdfModule, 'exportSchedulePdf')
       .mockResolvedValue(new Blob(['%PDF-1.3'], { type: 'application/pdf' }));
     await linkWithFilters(hiding);
-    await screen.findByRole('status', { name: 'Filters are off to show A1020.' });
+    await screen.findByText('Filters are off to show A1020.');
     await user.click(screen.getByRole('button', { name: 'Export PDF' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: 'Rows shown now' }));
