@@ -254,17 +254,18 @@ Minor findings of the Release 1 task reviews that the plan left open (controller
 
 ## Follow-ups from Release 2 (2026-12-09 plan)
 
-Minor findings of the Release 2 task reviews that the plan left open (controller notes in the verification notes). None loses saved data. The questions that need the owner's answer are listed separately at the top of the verification notes.
+Minor findings of the Release 2 task reviews that the plan left open (controller notes in the verification notes). None loses saved data. The owner answered the eight open questions on 2026-12-16 (spec D25–D32); the stale WBS-summary dates of Task 5 are fixed by D25.
 
 | From | Item | What to do |
 |---|---|---|
 | Task 1 | Hand checks on old local data | A browser that stored the mock database before Task 1 keeps UP-01 without a document, because the mock database version wasn't raised (Release 1 didn't raise it for BL-01 either). Run `window.__resetMockDb()` in the browser console before checking the Dashboard by hand. A local Supabase stack seeded before Task 1 needs `npm run db:reset`. |
-| Task 5 | Stale WBS-summary dates in Calculated mode | A WBS summary has no calculated result, so it shows its imported dates; when those are later than the calculated finish, the forecast finish (R8, and Compare's project figures) shows them, and the split's note calls the app's own calculation approximate. Owner's call after Release 2 (open question 1): skip WBS summaries in the forecast finish in Calculated mode, use their rollups, or accept. |
 | Task 9 | `ProjectPlaceholderPage` clean-up | It is no longer routed; its tests exercise DashboardPage's project loading through the `/dashboard` URL. Move those two tests into `DashboardPage.test.tsx` and delete the component. |
 | Task 9 | `EmptyState` heading level | `NothingToAnalyse` copies `EmptyState`'s markup because `EmptyState` renders its title as a `<p>`. Give `EmptyState` an optional heading level and use it there. |
 | Task 11 | `ChartCanvas` heading level | ChartCanvas titles its chart with an sr-only `<h3>`. Inside the "Progress and plan changes" section, itself an `<h3>`, the "Progress split" heading sits at its section's level. A heading-level prop on ChartCanvas keeps the outline nested. |
 | Task 13 | A heading for the curve card's loading state | While the curves load, or after they failed, the Progress tab's curve card shows a skeleton or "—" without a heading, because the chart's heading lives inside `ChartCanvas`. Render the chart's heading in every state (together with the row above). |
 | Tasks 3, 9, 11, 12 | Tests that time out under full-suite load | The SchedulePage R22 tests, ImportScheduleDialog, NewProjectWizard, LibraryPage, DashboardPage's Schedules popover test and `src/engine/budget.test.ts` (300 ms limit) can time out in a full run on a busy machine and pass alone. Run full suites with `npx vitest run --maxWorkers=3`; give the slow files more headroom. |
+| Owner answers | A second scroll for a linked activity isn't tested | When D28 turns the filters off after the comparison loads, the grid scrolls again to the linked row's place among all rows. The seed's Harbor update is too small to test it (its only on-time activity sits in row 1); a test needs a larger schedule. |
+| Owner answers | The schedule page's own status-date notice | Release 1's View-mode notice still reads "Dates were calculated with the status date —. …" when the document has no status date, the wording D26 replaced on the Dashboard. Give it the same two variants. |
 | Task 15 | S5 adds an "Update N" each run | Like S6, each `npm run test:e2e:supabase` run adds a new update to Harbor Logistics Hub in the local database; `npm run db:reset` clears them. Let S5 and S6 clean up after themselves. |
 
 ## Owner tasks
