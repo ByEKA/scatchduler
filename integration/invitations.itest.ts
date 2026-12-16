@@ -1,5 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { connectAiClient } from './ai-client';
 import { readLocalStack } from './local-stack';
 import { waitForEmail } from './mailbox';
 
@@ -10,6 +11,7 @@ const url = `${stack.apiUrl}/functions/v1/invitations`;
 const tag = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
 let token = '';
 let workspaceId = '';
+let ownerClient: SupabaseClient;
 
 async function call(body: unknown, auth: string | null = token, origin = 'http://localhost:5173') {
   const response = await fetch(url, {
@@ -37,11 +39,13 @@ beforeAll(async () => {
     email_confirm: true,
     user_metadata: { first_name: 'Olive', last_name: 'Owner' },
   });
-  const client = createClient(stack.apiUrl, stack.publishableKey, options);
-  token = (await client.auth.signInWithPassword({ email, password: 'letters12345' })).data.session!
-    .access_token;
+  ownerClient = createClient(stack.apiUrl, stack.publishableKey, options);
+  token = (await ownerClient.auth.signInWithPassword({ email, password: 'letters12345' })).data
+    .session!.access_token;
   workspaceId = (
-    (await client.rpc('create_team_workspace', { p_name: `Crew ${tag}` })).data as { id: string }
+    (await ownerClient.rpc('create_team_workspace', { p_name: `Crew ${tag}` })).data as {
+      id: string;
+    }
   ).id;
 });
 
@@ -83,6 +87,20 @@ describe('invitations function', () => {
       body: { status: 'revoked' },
     });
     expect((await admin.rpc('account_by_email', { p_email: email })).data).toEqual([]);
+  });
+
+  it('refuses an AI token on invite and revoke (R6 layer 3)', async () => {
+    const ai = await connectAiClient(stack, ownerClient, { workspaceIds: [] });
+    const invite = await call(
+      { action: 'invite', workspaceId, email: `ai.${tag}@example.com`, role: 'owner' },
+      ai.accessToken,
+    );
+    expect(invite).toMatchObject({ status: 401, body: { message: 'Please sign in again.' } });
+    const revoke = await call(
+      { action: 'revoke', invitationId: crypto.randomUUID() },
+      ai.accessToken,
+    );
+    expect(revoke.status).toBe(401);
   });
 
   it('adds an existing account directly', async () => {

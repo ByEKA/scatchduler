@@ -28,7 +28,8 @@
     "e2e-supabase",
     "playwright.supabase.config.ts",
     "vitest.integration.config.ts",
-    "supabase/functions/**/logic*.ts",
+    "supabase/functions/**/*.ts",
     "src/vite-env.d.ts"
-  ]
+  ],
+  "exclude": ["supabase/functions/**/index.ts"]
 }

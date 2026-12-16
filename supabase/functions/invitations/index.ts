@@ -1,6 +1,10 @@
 // `invitations` Edge Function (Deno; P2 spec §5.7). Wires CORS, the Supabase service client and the
 // auth admin calls to the decision logic in `logic.ts`. ESLint and tsc skip this file (spec §12).
-import { createClient } from 'npm:@supabase/supabase-js@2';
+// The caller is authenticated in code by the token's claims (Release 3 spec R6 layer 3), so
+// `config.toml` sets `verify_jwt = false`; `deno.json` maps `jose` for the shared helper.
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { authenticateFirstParty } from '../_shared/first-party.ts';
+import { createJwksSource, type VerifyOptions } from '../_shared/jwt.ts';
 import { handleInvitations, type AuthAdmin, type InvitationsStore, type Outcome } from './logic.ts';
 
 const DEFAULT_ORIGINS = 'http://localhost:5173,http://localhost:4174';
@@ -24,6 +28,14 @@ const SERVICE_KEY =
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
+
+// Once per worker. Locally the runtime reaches Auth at http://kong:8000, while tokens carry the
+// public issuer, so `config.toml` sets AUTH_ISSUER (plan call 16).
+const verifyOptions: VerifyOptions = {
+  jwks: createJwksSource(`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`),
+  issuer: Deno.env.get('AUTH_ISSUER') || `${SUPABASE_URL}/auth/v1`,
+  nowSeconds: () => Math.floor(Date.now() / 1000),
+};
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -155,13 +167,6 @@ const authAdmin: AuthAdmin = {
   },
 };
 
-async function callerId(request: Request): Promise<string | null> {
-  const match = /^Bearer\s+(.+)$/i.exec(request.headers.get('Authorization') ?? '');
-  if (!match) return null;
-  const { data, error } = await admin.auth.getUser(match[1]);
-  return error || !data.user ? null : data.user.id;
-}
-
 Deno.serve(async (request) => {
   const origin = request.headers.get('Origin');
   if (request.method === 'OPTIONS') {
@@ -172,9 +177,13 @@ Deno.serve(async (request) => {
     return json({ status: 405, body: { message: 'Method not allowed.' } }, origin);
   }
   try {
-    const caller = await callerId(request);
+    // Null for no token, a bad token or an AI token: handleInvitations answers 401.
+    const caller = await authenticateFirstParty(request, verifyOptions);
     const body: unknown = await request.json().catch(() => null);
-    return json(await handleInvitations(caller, body, { store, admin: authAdmin }), origin);
+    return json(
+      await handleInvitations(caller?.userId ?? null, body, { store, admin: authAdmin }),
+      origin,
+    );
   } catch (error) {
     console.error('invitations failed', error);
     return json({ status: 500, body: { message: 'Something went wrong. Try again.' } }, origin);

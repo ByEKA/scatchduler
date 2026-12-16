@@ -395,12 +395,16 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
-# Not secret: the origins the invitations function answers with CORS (P2 spec §5.7).
+# Not secret: the origins the invitations function answers with CORS (P2 spec §5.7), and the
+# issuer of the local stack's tokens. Inside the Edge Runtime SUPABASE_URL is http://kong:8000, so
+# `${SUPABASE_URL}/auth/v1` doesn't match the issuer locally (Release 3 plan call 16, Task 1).
 [edge_runtime.secrets]
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:4174"
+AUTH_ISSUER = "http://127.0.0.1:54321/auth/v1"
 
+# The function verifies the token in code and refuses AI tokens (Release 3 spec R6 layer 3).
 [functions.invitations]
-verify_jwt = true
+verify_jwt = false
 
 [analytics]
 enabled = true
